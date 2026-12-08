@@ -43,13 +43,10 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	watchdog := time.AfterFunc(time.Hour, func() { cancel(errUploadStalled) })
-	watchdog.Stop() // armed by the first chunk sent
-	defer watchdog.Stop()
+	progress, stop := watchStalls(cancel, uploadStallTimeout)
+	defer stop()
 
-	uploaded, err := getSDK().Uploads().Upload(ctx, body, &fizzy.UploadOptions{
-		OnProgress: func(sent, total int64) { watchdog.Reset(uploadStallTimeout) },
-	})
+	uploaded, err := getSDK().Uploads().Upload(ctx, body, &fizzy.UploadOptions{OnProgress: progress})
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errUploadStalled) {
 			return nil, convertSDKError(fmt.Errorf("upload of %s stalled: no progress for %s", path, uploadStallTimeout))
@@ -57,4 +54,12 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 		return nil, convertSDKError(err)
 	}
 	return uploaded, nil
+}
+
+// watchStalls returns a progress callback that cancels with errUploadStalled
+// once d passes without a call, starting from the first call, and a stop.
+func watchStalls(cancel context.CancelCauseFunc, d time.Duration) (progress func(sent, total int64), stop func() bool) {
+	t := time.AfterFunc(time.Hour, func() { cancel(errUploadStalled) })
+	t.Stop() // armed by the first chunk sent
+	return func(int64, int64) { t.Reset(d) }, t.Stop
 }

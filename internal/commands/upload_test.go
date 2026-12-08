@@ -1,8 +1,11 @@
 package commands
 
 import (
+	"context"
+	stderrors "errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,38 @@ import (
 	"github.com/basecamp/fizzy-cli/internal/client"
 	"github.com/basecamp/fizzy-cli/internal/errors"
 )
+
+func TestWatchStalls(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	progress, stop := watchStalls(cancel, 50*time.Millisecond)
+	defer stop()
+
+	// Not armed until the first chunk: hashing and the create don't count.
+	time.Sleep(150 * time.Millisecond)
+	if ctx.Err() != nil {
+		t.Fatal("cancelled before any progress")
+	}
+
+	// Steady progress for several times the timeout keeps it alive.
+	for range 30 {
+		progress(1, 2)
+		time.Sleep(10 * time.Millisecond)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("cancelled while progress kept arriving")
+	}
+
+	// Then silence: it gives up, with the stall as the cause.
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("not cancelled after progress stopped")
+	}
+	if !stderrors.Is(context.Cause(ctx), errUploadStalled) {
+		t.Errorf("cause = %v, want errUploadStalled", context.Cause(ctx))
+	}
+}
 
 func TestUploadFile(t *testing.T) {
 	t.Run("uploads file", func(t *testing.T) {
@@ -98,8 +133,8 @@ func TestUploadFile(t *testing.T) {
 	})
 
 	t.Run("fails on an unreadable empty file", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("root reads any file")
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("file mode 000 doesn't stop this user reading it")
 		}
 		path := filepath.Join(t.TempDir(), "empty.txt")
 		if err := os.WriteFile(path, nil, 0o000); err != nil {
