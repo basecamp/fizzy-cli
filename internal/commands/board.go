@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -794,14 +793,16 @@ func init() {
 }
 
 // responseJSON decodes a response body the CLI echoes. An empty body is nil;
-// a body that isn't JSON (a proxy's login or maintenance page answering 200)
-// is an error rather than a success the CLI reports on its own.
+// anything else must be JSON. A body that isn't (a proxy's sign-in or
+// maintenance page answering 200, or only whitespace) is an error rather than
+// a success the CLI reports on its own, as the legacy client's parse was.
 func responseJSON(resp *fizzy.Response) (any, error) {
-	if resp == nil || len(bytes.TrimSpace(resp.Data)) == 0 {
+	if resp == nil || len(resp.Data) == 0 {
 		return nil, nil
 	}
-	if !json.Valid(resp.Data) {
+	var body any
+	if err := json.Unmarshal(resp.Data, &body); err != nil {
 		return nil, errors.NewError("unexpected response from server: the body is not JSON")
 	}
-	return normalizeAny(resp.Data), nil
+	return body, nil
 }

@@ -1044,7 +1044,7 @@ func TestBoardInvolvement(t *testing.T) {
 }
 
 func TestResponseJSON(t *testing.T) {
-	for _, body := range []string{"", "  \n"} {
+	for _, body := range []string{""} {
 		got, err := responseJSON(&fizzy.Response{Data: []byte(body)})
 		if got != nil || err != nil {
 			t.Errorf("responseJSON(%q) = %v, %v; want nil, nil", body, got, err)
@@ -1063,6 +1063,13 @@ func TestResponseJSON(t *testing.T) {
 		t.Errorf("public_description = %v (present %v), want the empty string kept", v, present)
 	}
 
-	_, err = responseJSON(&fizzy.Response{Data: []byte("<html>Sign in</html>")})
-	assertExitCode(t, err, errors.ExitAPI)
+	// A scalar decodes as itself: no re-normalizing, which recursed forever.
+	if got, err := responseJSON(&fizzy.Response{Data: []byte("true")}); err != nil || got != true {
+		t.Errorf("responseJSON(true) = %v, %v; want true, nil", got, err)
+	}
+
+	for _, body := range []string{"<html>Sign in</html>", "  \n"} {
+		_, err = responseJSON(&fizzy.Response{Data: []byte(body)})
+		assertExitCode(t, err, errors.ExitAPI)
+	}
 }
