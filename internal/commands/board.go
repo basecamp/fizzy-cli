@@ -802,7 +802,7 @@ func responseJSON(resp *fizzy.Response) (any, error) {
 	}
 	var body any
 	if err := json.Unmarshal(resp.Data, &body); err != nil {
-		return nil, errors.NewError("unexpected response from server: the body is not JSON")
+		return nil, errors.NewError("Failed to parse JSON response: " + err.Error())
 	}
 	return body, nil
 }
