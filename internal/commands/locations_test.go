@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
@@ -61,25 +62,39 @@ func TestCreatedCardNumber(t *testing.T) {
 }
 
 func TestCardCreateFollowsLocationToTheCreatedCard(t *testing.T) {
-	mock := NewMockClient()
-	mock.PostResponse = &client.APIResponse{StatusCode: 201, Location: "/123/cards/42.json"}
-	mock.OnGet("/cards/42", &client.APIResponse{StatusCode: 200, Data: map[string]any{
-		"id": "c1", "number": 42, "title": "New Card",
-	}})
-	result := SetTestModeWithSDK(mock)
-	SetTestConfig("token", "123", testHTTPServer.URL)
-	useNumericAccount()
-	defer resetTest()
+	// A 201 that sends no card back, as an empty body or as JSON null.
+	for name, body := range map[string]string{"empty body": "", "null body": "null"} {
+		t.Run(name, func(t *testing.T) {
+			mock := NewMockClient()
+			mock.OnGet("/cards/42", &client.APIResponse{StatusCode: 200, Data: map[string]any{
+				"id": "c1", "number": 42, "title": "New Card",
+			}})
+			result := SetTestModeWithSDK(mock)
+			SetTestConfig("token", "123", testHTTPServer.URL)
+			useNumericAccount()
+			defer resetTest()
+			delegate := testHTTPServer.Config.Handler
+			testHTTPServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					delegate.ServeHTTP(w, r)
+					return
+				}
+				w.Header().Set("Location", "/123/cards/42.json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(body))
+			})
 
-	cardCreateBoard = "123"
-	cardCreateTitle = "New Card"
-	err := cardCreateCmd.RunE(cardCreateCmd, []string{})
-	cardCreateBoard = ""
-	cardCreateTitle = ""
+			cardCreateBoard = "123"
+			cardCreateTitle = "New Card"
+			err := cardCreateCmd.RunE(cardCreateCmd, []string{})
+			cardCreateBoard = ""
+			cardCreateTitle = ""
 
-	assertExitCode(t, err, 0)
-	data, _ := result.Response.Data.(map[string]any)
-	if data["title"] != "New Card" {
-		t.Fatalf("data = %v, want the card read from the Location", result.Response.Data)
+			assertExitCode(t, err, 0)
+			data, _ := result.Response.Data.(map[string]any)
+			if data["title"] != "New Card" {
+				t.Fatalf("data = %v, want the card read from the Location", result.Response.Data)
+			}
+		})
 	}
 }

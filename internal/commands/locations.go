@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"bytes"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -39,4 +41,11 @@ func resolveLocation(ac *fizzy.AccountClient, location string) (*fizzy.ResourceR
 		return nil, false
 	}
 	return resolved.Resource, true
+}
+
+// createdWithoutBody reports whether a create answered 201 Created with an
+// empty body. The request succeeded; only decoding the missing body failed, so
+// failing the command would invite a retry that creates a second resource.
+func createdWithoutBody(resp *fizzy.Response) bool {
+	return resp != nil && resp.StatusCode == http.StatusCreated && len(bytes.TrimSpace(resp.Data)) == 0
 }

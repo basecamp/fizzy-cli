@@ -271,16 +271,19 @@ var cardCreateCmd = &cobra.Command{
 		req.CreatedAt = createdAt
 
 		data, resp, err := ac.Cards().Create(cmd.Context(), req)
-		if err != nil {
+		if err != nil && !createdWithoutBody(resp) {
 			return convertSDKError(err)
 		}
 
-		items := normalizeAny(data)
+		var items any
+		if err == nil {
+			items = normalizeAny(data)
+		}
 		location := resp.Headers.Get("Location")
 
-		// If the API returned an empty body with a Location header (201 Created),
-		// follow the Location to fetch the created resource. Create decodes an
-		// empty body into a zero card rather than nil, so test the id.
+		// If the API created the card but sent no card back (an empty body,
+		// which Create fails to decode, or a JSON null, which it decodes into a
+		// zero card), follow the Location to fetch it.
 		if (data == nil || data.Id == "") && location != "" {
 			if number, ok := createdCardNumber(ac, location); ok {
 				followData, _, followErr := ac.Cards().Get(cmd.Context(), number)
