@@ -25,7 +25,8 @@ func parseCreatedAt(value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, nil
 	}
-	trimmed := strings.TrimSpace(value)
+	// RFC 3339 allows a lowercase "t" and "z"; Go's layouts want them upper.
+	trimmed := strings.ToUpper(strings.TrimSpace(value))
 	for _, layout := range createdAtLayouts {
 		if t, err := time.Parse(layout, trimmed); err == nil && sendableCreatedAt(t) && validOffsetMinutes(trimmed) {
 			return t, nil

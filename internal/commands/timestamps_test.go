@@ -18,6 +18,7 @@ func TestParseCreatedAt(t *testing.T) {
 		{"2020-01-01T08:30:15-05:00", time.Date(2020, 1, 1, 13, 30, 15, 0, time.UTC)},
 		{"2020-01-01", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{"2020-01-01T10:00:00+05:30", time.Date(2020, 1, 1, 4, 30, 0, 0, time.UTC)},
+		{"2020-01-01t00:00:00z", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
 		{" 2020-01-01 ", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
 	}
 	for _, c := range cases {
