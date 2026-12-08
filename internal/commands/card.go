@@ -344,15 +344,11 @@ var cardUpdateCmd = &cobra.Command{
 			return err
 		}
 		if len(cardUpdateAttach) > 0 && !hasDescriptionInput {
-			currentData, _, getErr := getSDK().Cards().Get(cmd.Context(), cardNumber)
+			current, _, getErr := getSDK().Cards().Get(cmd.Context(), cardNumber)
 			if getErr != nil {
 				return convertSDKError(getErr)
 			}
-			if current, ok := normalizeAny(currentData).(map[string]any); ok {
-				if currentDescription, ok := current["description_html"].(string); ok {
-					description = currentDescription
-				}
-			}
+			description = current.DescriptionHtml
 		}
 		description, err = appendInlineAttachmentsToContent(description, cardUpdateAttach)
 		if err != nil {

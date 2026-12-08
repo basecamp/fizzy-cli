@@ -189,8 +189,8 @@ func TestBoardShow(t *testing.T) {
 		if len(mock.GetCalls) != 1 {
 			t.Errorf("expected 1 Get call, got %d", len(mock.GetCalls))
 		}
-		if mock.GetCalls[0].Path != "/boards/123.json" {
-			t.Errorf("expected path '/boards/123.json', got '%s'", mock.GetCalls[0].Path)
+		if mock.GetCalls[0].Path != "/boards/123" {
+			t.Errorf("expected path '/boards/123', got '%s'", mock.GetCalls[0].Path)
 		}
 	})
 
@@ -543,9 +543,9 @@ func TestBoardPublish(t *testing.T) {
 			},
 		}
 
-		result := SetTestMode(mock)
+		result := SetTestModeWithSDK(mock)
 		SetTestConfig("token", "account", "https://api.example.com")
-		defer ResetTestMode()
+		defer resetTest()
 
 		err := boardPublishCmd.RunE(boardPublishCmd, []string{"123"})
 		assertExitCode(t, err, 0)
@@ -578,9 +578,9 @@ func TestBoardPublish(t *testing.T) {
 		mock := NewMockClient()
 		mock.PostError = errors.NewForbiddenError("Only admins can publish boards")
 
-		SetTestMode(mock)
+		SetTestModeWithSDK(mock)
 		SetTestConfig("token", "account", "https://api.example.com")
-		defer ResetTestMode()
+		defer resetTest()
 
 		err := boardPublishCmd.RunE(boardPublishCmd, []string{"123"})
 		assertExitCode(t, err, errors.ExitForbidden)
@@ -595,9 +595,9 @@ func TestBoardUnpublish(t *testing.T) {
 			Data:       map[string]any{},
 		}
 
-		result := SetTestMode(mock)
+		result := SetTestModeWithSDK(mock)
 		SetTestConfig("token", "account", "https://api.example.com")
-		defer ResetTestMode()
+		defer resetTest()
 
 		err := boardUnpublishCmd.RunE(boardUnpublishCmd, []string{"123"})
 		assertExitCode(t, err, 0)
@@ -630,9 +630,9 @@ func TestBoardUnpublish(t *testing.T) {
 		mock := NewMockClient()
 		mock.DeleteError = errors.NewNotFoundError("Board not found")
 
-		SetTestMode(mock)
+		SetTestModeWithSDK(mock)
 		SetTestConfig("token", "account", "https://api.example.com")
-		defer ResetTestMode()
+		defer resetTest()
 
 		err := boardUnpublishCmd.RunE(boardUnpublishCmd, []string{"999"})
 		assertExitCode(t, err, errors.ExitNotFound)

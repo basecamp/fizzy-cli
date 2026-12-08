@@ -118,18 +118,16 @@ var boardShowCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		resp, err := getSDK().Get(cmd.Context(), "/boards/"+boardID+".json")
+		board, _, err := getSDK().Boards().Get(cmd.Context(), boardID)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		items := normalizeAny(resp.Data)
+		items := normalizeAny(board)
 
 		summary := "Board"
-		if board, ok := items.(map[string]any); ok {
-			if name, ok := board["name"].(string); ok && name != "" {
-				summary = fmt.Sprintf("Board: %s", name)
-			}
+		if board.Name != "" {
+			summary = fmt.Sprintf("Board: %s", board.Name)
 		}
 
 		breadcrumbs := []Breadcrumb{
@@ -311,10 +309,11 @@ var boardPublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		client := getClient()
-		resp, err := client.Post("/boards/"+boardID+"/publication.json", nil)
+		// Fizzy answers with the published board, public_url included; the
+		// SDK's Publish returns the response without decoding it.
+		resp, err := getSDK().Boards().Publish(cmd.Context(), boardID)
 		if err != nil {
-			return err
+			return convertSDKError(err)
 		}
 
 		breadcrumbs := []Breadcrumb{
@@ -323,7 +322,7 @@ var boardPublishCmd = &cobra.Command{
 			breadcrumb("unpublish", fmt.Sprintf("fizzy board unpublish %s", boardID), "Disable public board link"),
 		}
 
-		data := resp.Data
+		data := normalizeAny(resp.Data)
 		if data == nil {
 			data = map[string]any{"published": true}
 		}
@@ -345,10 +344,8 @@ var boardUnpublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		client := getClient()
-		_, err := client.Delete("/boards/" + boardID + "/publication.json")
-		if err != nil {
-			return err
+		if _, err := getSDK().Boards().Unpublish(cmd.Context(), boardID); err != nil {
+			return convertSDKError(err)
 		}
 
 		breadcrumbs := []Breadcrumb{
