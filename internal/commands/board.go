@@ -1,12 +1,14 @@
 package commands
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 	"github.com/basecamp/fizzy-sdk/go/pkg/generated"
 	"github.com/spf13/cobra"
 )
@@ -118,12 +120,15 @@ var boardShowCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		board, _, err := getSDK().Boards().Get(cmd.Context(), boardID)
+		board, resp, err := getSDK().Boards().Get(cmd.Context(), boardID)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		items := normalizeAny(board)
+		// Print the body as Fizzy sent it; the typed board only names the
+		// summary. Re-encoding the struct would drop an empty
+		// public_description and turn a null email_address into "".
+		items := normalizeAny(resp.Data)
 
 		summary := "Board"
 		if board.Name != "" {
@@ -322,7 +327,10 @@ var boardPublishCmd = &cobra.Command{
 			breadcrumb("unpublish", fmt.Sprintf("fizzy board unpublish %s", boardID), "Disable public board link"),
 		}
 
-		data := normalizeAny(resp.Data)
+		data, err := responseJSON(resp)
+		if err != nil {
+			return err
+		}
 		if data == nil {
 			data = map[string]any{"published": true}
 		}
@@ -344,8 +352,12 @@ var boardUnpublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		if _, err := getSDK().Boards().Unpublish(cmd.Context(), boardID); err != nil {
+		resp, err := getSDK().Boards().Unpublish(cmd.Context(), boardID)
+		if err != nil {
 			return convertSDKError(err)
+		}
+		if _, err := responseJSON(resp); err != nil {
+			return err
 		}
 
 		breadcrumbs := []Breadcrumb{
@@ -779,4 +791,17 @@ func init() {
 	// Involvement
 	boardInvolvementCmd.Flags().StringVar(&boardInvolvementInvolvement, "involvement", "", "Involvement level (required)")
 	boardCmd.AddCommand(boardInvolvementCmd)
+}
+
+// responseJSON decodes a response body the CLI echoes. An empty body is nil;
+// a body that isn't JSON (a proxy's login or maintenance page answering 200)
+// is an error rather than a success the CLI reports on its own.
+func responseJSON(resp *fizzy.Response) (any, error) {
+	if resp == nil || len(bytes.TrimSpace(resp.Data)) == 0 {
+		return nil, nil
+	}
+	if !json.Valid(resp.Data) {
+		return nil, errors.NewError("unexpected response from server: the body is not JSON")
+	}
+	return normalizeAny(resp.Data), nil
 }

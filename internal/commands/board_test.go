@@ -5,6 +5,7 @@ import (
 
 	"github.com/basecamp/fizzy-cli/internal/client"
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 )
 
 func TestBoardList(t *testing.T) {
@@ -168,8 +169,10 @@ func TestBoardShow(t *testing.T) {
 		mock.GetResponse = &client.APIResponse{
 			StatusCode: 200,
 			Data: map[string]any{
-				"id":   "123",
-				"name": "Test Board",
+				"id":                 "123",
+				"name":               "Test Board",
+				"public_description": "",
+				"creator":            map[string]any{"id": "u1", "name": "Gone", "email_address": nil},
 			},
 		}
 
@@ -178,6 +181,13 @@ func TestBoardShow(t *testing.T) {
 		defer resetTest()
 
 		err := boardShowCmd.RunE(boardShowCmd, []string{"123"})
+		board, _ := result.Response.Data.(map[string]any)
+		if v, present := board["public_description"]; !present || v != "" {
+			t.Errorf("public_description = %v (present %v), want the wire's empty string", v, present)
+		}
+		if creator, _ := board["creator"].(map[string]any); creator == nil || creator["email_address"] != nil {
+			t.Errorf("creator = %v, want email_address null as sent", board["creator"])
+		}
 		assertExitCode(t, err, 0)
 
 		if err != nil {
@@ -1031,4 +1041,28 @@ func TestBoardInvolvement(t *testing.T) {
 
 		assertExitCode(t, err, errors.ExitInvalidArgs)
 	})
+}
+
+func TestResponseJSON(t *testing.T) {
+	for _, body := range []string{"", "  \n"} {
+		got, err := responseJSON(&fizzy.Response{Data: []byte(body)})
+		if got != nil || err != nil {
+			t.Errorf("responseJSON(%q) = %v, %v; want nil, nil", body, got, err)
+		}
+	}
+
+	got, err := responseJSON(&fizzy.Response{Data: []byte(`{"public_url":"https://example.test/p","public_description":""}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, ok := got.(map[string]any)
+	if !ok || board["public_url"] != "https://example.test/p" {
+		t.Errorf("responseJSON = %v, want the decoded board", got)
+	}
+	if v, present := board["public_description"]; !present || v != "" {
+		t.Errorf("public_description = %v (present %v), want the empty string kept", v, present)
+	}
+
+	_, err = responseJSON(&fizzy.Response{Data: []byte("<html>Sign in</html>")})
+	assertExitCode(t, err, errors.ExitAPI)
 }
