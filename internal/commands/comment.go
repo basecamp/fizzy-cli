@@ -141,7 +141,7 @@ var commentCreateCmd = &cobra.Command{
 		if commentCreateCard == "" {
 			return newRequiredFlagError("card")
 		}
-		createdAt, err := parseCreatedAt(commentCreateCreatedAt)
+		createdAt, err := parseCreatedAt(cmd, commentCreateCreatedAt)
 		if err != nil {
 			return err
 		}

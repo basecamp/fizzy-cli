@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	"github.com/spf13/cobra"
 )
 
 // createdAtLayouts are the forms --created-at accepts. The SDK now types the
@@ -22,13 +23,13 @@ var createdAtLayouts = []string{time.RFC3339Nano, time.DateOnly}
 // time.Parse, except the offset minutes, which it would carry.
 var createdAtGrammar = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:[0-5]\d))?$`)
 
-// parseCreatedAt parses a --created-at value. An unset flag (the empty
-// string) is the zero time, which the SDK omits from the request. Anything
-// else must be a timestamp the request can carry: the zero instant would be
+// parseCreatedAt parses a --created-at value. An omitted flag is the zero
+// time, which the SDK omits from the request. A flag given, even blank (an
+// empty shell variable, say), must be a timestamp the request can carry: the zero instant would be
 // omitted just the same, and an offset outside ±24h parses but can't be
 // marshaled, so both are refused here, before any attachment uploads.
-func parseCreatedAt(value string) (time.Time, error) {
-	if value == "" {
+func parseCreatedAt(cmd *cobra.Command, value string) (time.Time, error) {
+	if value == "" && !cmd.Flags().Changed("created-at") {
 		return time.Time{}, nil
 	}
 	// RFC 3339 allows a lowercase "t" and "z"; Go's layouts want them upper.

@@ -242,7 +242,7 @@ var cardCreateCmd = &cobra.Command{
 		if cardCreateTitle == "" {
 			return newRequiredFlagError("title")
 		}
-		createdAt, err := parseCreatedAt(cardCreateCreatedAt)
+		createdAt, err := parseCreatedAt(cmd, cardCreateCreatedAt)
 		if err != nil {
 			return err
 		}
@@ -333,7 +333,7 @@ var cardUpdateCmd = &cobra.Command{
 		}
 
 		cardNumber := args[0]
-		createdAt, err := parseCreatedAt(cardUpdateCreatedAt)
+		createdAt, err := parseCreatedAt(cmd, cardUpdateCreatedAt)
 		if err != nil {
 			return err
 		}
