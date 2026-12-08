@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
 	"github.com/basecamp/fizzy-cli/internal/errors"
@@ -64,6 +65,35 @@ func TestUploadFile(t *testing.T) {
 		}
 		if mock.StoragePutAttempts != 0 {
 			t.Errorf("expected no storage PUT, got %d", mock.StoragePutAttempts)
+		}
+	})
+
+	t.Run("gives up on a storage server that never answers", func(t *testing.T) {
+		mock := NewMockClient()
+		mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{
+			"signed_id": "abc123", "attachable_sgid": "sgid-1",
+		}}
+		mock.StorageStall = make(chan struct{}, 1)
+		SetTestModeWithSDK(mock)
+		SetTestConfig("token", "account", "https://api.example.com")
+		defer resetTest()
+		defer func(d time.Duration) { uploadStallTimeout = d }(uploadStallTimeout)
+		uploadStallTimeout = 200 * time.Millisecond
+
+		done := make(chan error, 1)
+		go func() { done <- uploadFileCmd.RunE(uploadFileCmd, []string{"mock_client_test.go"}) }()
+		select {
+		case err := <-done:
+			if err == nil || !strings.Contains(err.Error(), "stalled") {
+				t.Fatalf("expected a stalled upload error, got %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("upload still waiting on a storage server that never answers")
+		}
+		select {
+		case <-mock.StorageStall:
+		default:
+			t.Error("expected the PUT to reach storage")
 		}
 	})
 

@@ -77,6 +77,15 @@ func mockHandler(mock *MockClient) http.Handler {
 		if r.Method == "PUT" && path == testStoragePath {
 			mock.StoragePutAttempts++
 			data, _ := io.ReadAll(r.Body)
+			if mock.StorageStall != nil {
+				// Take the body and never answer, until the client gives up.
+				select {
+				case mock.StorageStall <- struct{}{}:
+				default:
+				}
+				<-r.Context().Done()
+				return
+			}
 			sum := md5.Sum(data)
 			if r.Header.Get("Content-MD5") != base64.StdEncoding.EncodeToString(sum[:]) {
 				// What Active Storage's Disk service answers a checksum mismatch.
