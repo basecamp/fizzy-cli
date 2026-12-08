@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/basecamp/cli v0.2.1
-	github.com/basecamp/fizzy-sdk/go v0.3.1-0.20261208161352-ab576574acf2
+	github.com/basecamp/fizzy-sdk/go v0.3.1-0.20261208215506-67331475006c
 	github.com/basecamp/mcp v0.2.0
 	github.com/charmbracelet/huh v1.0.1
 	github.com/charmbracelet/lipgloss v1.1.1

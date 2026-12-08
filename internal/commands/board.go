@@ -171,7 +171,8 @@ var boardCreateCmd = &cobra.Command{
 			Name: boardCreateName,
 		}
 		if boardCreateAllAccess != "" {
-			req.AllAccess = boardCreateAllAccess == "true"
+			allAccess := boardCreateAllAccess == "true"
+			req.AllAccess = &allAccess
 		}
 		if boardCreateAutoPostponePeriodInDays != 0 {
 			if err := validateAutoPostponePeriodInDays(boardCreateAutoPostponePeriodInDays); err != nil {
@@ -235,41 +236,20 @@ var boardUpdateCmd = &cobra.Command{
 			}
 		}
 
-		// When --all_access false is set, we must send `"all_access": false`
-		// explicitly. The SDK's UpdateBoardRequest uses `omitempty` on the
-		// AllAccess bool, which silently drops false values. Use raw Patch
-		// when all_access is being set to false.
-		ac := getSDK()
-		var data any
-		if boardUpdateAllAccess == "false" {
-			body := map[string]any{"all_access": false}
-			if boardUpdateName != "" {
-				body["name"] = boardUpdateName
-			}
-			if boardUpdateAutoPostponePeriodInDays != 0 {
-				body["auto_postpone_period_in_days"] = boardUpdateAutoPostponePeriodInDays
-			}
-			resp, patchErr := ac.Patch(cmd.Context(), "/boards/"+boardID+".json", body)
-			if patchErr != nil {
-				return convertSDKError(patchErr)
-			}
-			data = resp.Data
-		} else {
-			req := &generated.UpdateBoardRequest{}
-			if boardUpdateName != "" {
-				req.Name = boardUpdateName
-			}
-			if boardUpdateAllAccess == "true" {
-				req.AllAccess = true
-			}
-			if boardUpdateAutoPostponePeriodInDays != 0 {
-				req.AutoPostponePeriodInDays = int32(boardUpdateAutoPostponePeriodInDays)
-			}
-			var updateErr error
-			data, _, updateErr = ac.Boards().Update(cmd.Context(), boardID, req)
-			if updateErr != nil {
-				return convertSDKError(updateErr)
-			}
+		req := &generated.UpdateBoardRequest{}
+		if boardUpdateName != "" {
+			req.Name = boardUpdateName
+		}
+		if boardUpdateAllAccess == "true" || boardUpdateAllAccess == "false" {
+			allAccess := boardUpdateAllAccess == "true"
+			req.AllAccess = &allAccess
+		}
+		if boardUpdateAutoPostponePeriodInDays != 0 {
+			req.AutoPostponePeriodInDays = int32(boardUpdateAutoPostponePeriodInDays)
+		}
+		data, _, err := getSDK().Boards().Update(cmd.Context(), boardID, req)
+		if err != nil {
+			return convertSDKError(err)
 		}
 
 		breadcrumbs := []Breadcrumb{

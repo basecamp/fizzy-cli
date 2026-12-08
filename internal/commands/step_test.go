@@ -157,6 +157,35 @@ func TestStepUpdate(t *testing.T) {
 			t.Errorf("expected path '/cards/42/steps/step-1', got '%s'", mock.PatchCalls[0].Path)
 		}
 	})
+
+	// The typed request sends completed: false now that the SDK's field is a
+	// pointer; --not_completed wins over --completed.
+	for name, flags := range map[string][2]bool{
+		"completed":                {true, false},
+		"not_completed":            {false, true},
+		"both, not_completed wins": {true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mock := NewMockClient()
+			mock.PatchResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{}}
+			SetTestModeWithSDK(mock)
+			SetTestConfig("token", "account", "https://api.example.com")
+			defer resetTest()
+
+			stepUpdateCard = "42"
+			stepUpdateCompleted, stepUpdateNotCompleted = flags[0], flags[1]
+			err := stepUpdateCmd.RunE(stepUpdateCmd, []string{"step-1"})
+			stepUpdateCard = ""
+			stepUpdateCompleted, stepUpdateNotCompleted = false, false
+
+			assertExitCode(t, err, 0)
+			body, _ := mock.PatchCalls[0].Body.(map[string]any)
+			want := !flags[1]
+			if v, ok := body["completed"]; !ok || v != want {
+				t.Errorf("completed = %v (present %v), want %v", v, ok, want)
+			}
+		})
+	}
 }
 
 func TestStepDelete(t *testing.T) {
