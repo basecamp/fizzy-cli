@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -600,7 +601,7 @@ func TestCardCreate(t *testing.T) {
 
 		assertExitCode(t, err, 0)
 
-		if len(mock.UploadFileCalls) != 1 || mock.UploadFileCalls[0] != attachPath {
+		if len(mock.UploadFileCalls) != 1 || mock.UploadFileCalls[0] != filepath.Base(attachPath) {
 			t.Fatalf("unexpected upload calls: %#v", mock.UploadFileCalls)
 		}
 

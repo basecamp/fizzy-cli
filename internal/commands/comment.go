@@ -150,7 +150,7 @@ var commentCreateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err = appendInlineAttachmentsToContent(body, commentCreateAttach)
+		body, err = appendInlineAttachmentsToContent(cmd.Context(), body, commentCreateAttach)
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ var commentUpdateCmd = &cobra.Command{
 			}
 			body = current.Body.Html
 		}
-		body, err = appendInlineAttachmentsToContent(body, commentUpdateAttach)
+		body, err = appendInlineAttachmentsToContent(cmd.Context(), body, commentUpdateAttach)
 		if err != nil {
 			return err
 		}

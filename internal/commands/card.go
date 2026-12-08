@@ -251,7 +251,7 @@ var cardCreateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		description, err = appendInlineAttachmentsToContent(description, cardCreateAttach)
+		description, err = appendInlineAttachmentsToContent(cmd.Context(), description, cardCreateAttach)
 		if err != nil {
 			return err
 		}
@@ -356,7 +356,7 @@ var cardUpdateCmd = &cobra.Command{
 			}
 			description = current.DescriptionHtml
 		}
-		description, err = appendInlineAttachmentsToContent(description, cardUpdateAttach)
+		description, err = appendInlineAttachmentsToContent(cmd.Context(), description, cardUpdateAttach)
 		if err != nil {
 			return err
 		}

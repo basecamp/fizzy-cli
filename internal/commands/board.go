@@ -313,10 +313,12 @@ var boardPublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		// Fizzy answers with the published board, public_url included; the
-		// SDK's Publish returns the response without decoding it.
-		resp, err := getSDK().Boards().Publish(cmd.Context(), boardID)
-		if err != nil {
+		// Fizzy answers with the published board, public_url included. Print
+		// the body as Fizzy sent it, as board show does: re-encoding the typed
+		// Board would drop fields it leaves empty. An error with a response is
+		// the body failing to decode, which responseJSON reports below.
+		_, resp, err := getSDK().Boards().Publish(cmd.Context(), boardID)
+		if err != nil && resp == nil {
 			return convertSDKError(err)
 		}
 

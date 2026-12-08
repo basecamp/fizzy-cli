@@ -66,6 +66,19 @@ func mockHandler(mock *MockClient) http.Handler {
 			}
 		}
 
+		// Direct uploads: answer the create from the mock's UploadFile
+		// responses, then take the storage PUT.
+		if r.Method == "POST" && path == "/rails/active_storage/direct_uploads" {
+			serveDirectUploadCreate(mock, w, r)
+			return
+		}
+		if r.Method == "PUT" && path == testStoragePath {
+			data, _ := io.ReadAll(r.Body)
+			mock.StoragePutBodies = append(mock.StoragePutBodies, string(data))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
 		// Re-append query string
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
@@ -183,4 +196,47 @@ func isDefaultGetResponse(resp *client.APIResponse) bool {
 	}
 	m, ok := resp.Data.(map[string]any)
 	return ok && len(m) == 0
+}
+
+// testStoragePath is where the test server takes a direct upload's bytes.
+const testStoragePath = "/__test_storage"
+
+// serveDirectUploadCreate answers a direct-upload create with the mock's next
+// UploadFile response, recording the blob's filename as the call. A response
+// without signed_id gets one; attachable_sgid is left as the test gave it.
+func serveDirectUploadCreate(mock *MockClient, w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Blob struct {
+			Filename    string `json:"filename"`
+			ByteSize    int64  `json:"byte_size"`
+			Checksum    string `json:"checksum"`
+			ContentType string `json:"content_type"`
+		} `json:"blob"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	resp, err := mock.UploadFile(req.Blob.Filename)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	answer := map[string]any{
+		"id": "blob-1", "key": "key-1",
+		"filename": req.Blob.Filename, "byte_size": req.Blob.ByteSize,
+		"checksum": req.Blob.Checksum, "content_type": req.Blob.ContentType,
+		"signed_id": "signed-" + req.Blob.Filename,
+		"direct_upload": map[string]any{
+			"url":     "http://" + r.Host + testStoragePath,
+			"headers": map[string]string{"Content-Type": req.Blob.ContentType},
+		},
+	}
+	if resp != nil {
+		if data, ok := resp.Data.(map[string]any); ok {
+			for k, v := range data {
+				answer[k] = v
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(answer)
 }

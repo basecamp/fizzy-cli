@@ -19,11 +19,7 @@ var uploadFileCmd = &cobra.Command{
 	Long:  "Uploads a file and returns signed_id (for --image) and, when available/supported by the server, attachable_sgid (for inline rich text attachments when embedding manually).",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// Upload uses legacy client only — skip SDK initialization
-		if err := requireAuth(); err != nil {
-			return err
-		}
-		if err := requireAccount(); err != nil {
+		if err := requireAuthAndAccount(); err != nil {
 			return err
 		}
 
@@ -34,14 +30,12 @@ var uploadFileCmd = &cobra.Command{
 			return errors.NewError("File not found: " + filePath)
 		}
 
-		// UploadFile not available in SDK — keep old client
-		client := getClient()
-		resp, err := client.UploadFile(filePath)
+		uploaded, err := uploadFile(cmd.Context(), filePath)
 		if err != nil {
 			return err
 		}
 
-		printMutation(resp.Data, "", nil)
+		printMutation(normalizeAny(uploaded), "", nil)
 		return nil
 	},
 }

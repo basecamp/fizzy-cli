@@ -1,0 +1,25 @@
+package commands
+
+import (
+	"context"
+
+	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
+)
+
+// uploadFile stores a local file with the SDK's one-call upload: it creates the
+// direct upload and PUTs the bytes to the storage URL Fizzy answers with. The
+// SDK picks the content type from the file's extension.
+func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	body, err := fizzy.FileBody("", path)
+	if err != nil {
+		return nil, convertSDKError(err)
+	}
+	uploaded, err := getSDK().Uploads().Upload(ctx, body, nil)
+	if err != nil {
+		return nil, convertSDKError(err)
+	}
+	return uploaded, nil
+}

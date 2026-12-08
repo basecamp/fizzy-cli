@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"os"
 	"testing"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
@@ -13,11 +14,12 @@ func TestUploadFile(t *testing.T) {
 		mock.UploadFileResponse = &client.APIResponse{
 			StatusCode: 200,
 			Data: map[string]any{
-				"signed_id": "abc123",
+				"signed_id":       "abc123",
+				"attachable_sgid": "sgid-1",
 			},
 		}
 
-		SetTestModeWithSDK(mock)
+		result := SetTestModeWithSDK(mock)
 		SetTestConfig("token", "account", "https://api.example.com")
 		defer resetTest()
 
@@ -29,6 +31,31 @@ func TestUploadFile(t *testing.T) {
 		}
 		if mock.UploadFileCalls[0] != "mock_client_test.go" {
 			t.Errorf("expected file 'mock_client_test.go', got '%s'", mock.UploadFileCalls[0])
+		}
+		// The bytes went to the storage URL the create answered with.
+		want, _ := os.ReadFile("mock_client_test.go")
+		if len(mock.StoragePutBodies) != 1 || mock.StoragePutBodies[0] != string(want) {
+			t.Errorf("expected one storage PUT of the file's bytes, got %d", len(mock.StoragePutBodies))
+		}
+		data, _ := result.Response.Data.(map[string]any)
+		if data["signed_id"] != "abc123" || data["attachable_sgid"] != "sgid-1" {
+			t.Errorf("unexpected upload output: %v", result.Response.Data)
+		}
+	})
+
+	t.Run("refuses a create answer without attachable_sgid", func(t *testing.T) {
+		mock := NewMockClient()
+		mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{"signed_id": "abc123"}}
+		SetTestModeWithSDK(mock)
+		SetTestConfig("token", "account", "https://api.example.com")
+		defer resetTest()
+
+		err := uploadFileCmd.RunE(uploadFileCmd, []string{"mock_client_test.go"})
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if len(mock.StoragePutBodies) != 0 {
+			t.Errorf("expected no storage PUT, got %d", len(mock.StoragePutBodies))
 		}
 	})
 
