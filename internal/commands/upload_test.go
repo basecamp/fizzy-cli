@@ -2,6 +2,8 @@ package commands
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
@@ -57,8 +59,33 @@ func TestUploadFile(t *testing.T) {
 		if len(mock.UploadFileCalls) != 1 {
 			t.Errorf("expected the create to be sent once, got %d", len(mock.UploadFileCalls))
 		}
-		if len(mock.StoragePutBodies) != 0 {
-			t.Errorf("expected no storage PUT, got %d", len(mock.StoragePutBodies))
+		if !strings.Contains(err.Error(), "attachable_sgid") {
+			t.Errorf("expected the missing attachable_sgid error, got %v", err)
+		}
+		if mock.StoragePutAttempts != 0 {
+			t.Errorf("expected no storage PUT, got %d", mock.StoragePutAttempts)
+		}
+	})
+
+	t.Run("fails on an unreadable empty file", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads any file")
+		}
+		path := filepath.Join(t.TempDir(), "empty.txt")
+		if err := os.WriteFile(path, nil, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		mock := NewMockClient()
+		SetTestModeWithSDK(mock)
+		SetTestConfig("token", "account", "https://api.example.com")
+		defer resetTest()
+
+		err := uploadFileCmd.RunE(uploadFileCmd, []string{path})
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if len(mock.UploadFileCalls) != 0 {
+			t.Errorf("expected no create, got %d", len(mock.UploadFileCalls))
 		}
 	})
 

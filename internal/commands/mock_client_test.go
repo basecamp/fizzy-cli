@@ -49,6 +49,7 @@ type MockClient struct {
 	GetWithPaginationCalls []MockCall
 	FollowLocationCalls    []string
 	UploadFileCalls        []string
+	StoragePutAttempts     int
 	StoragePutBodies       []string
 	DownloadFileCalls      []MockDownloadCall
 }

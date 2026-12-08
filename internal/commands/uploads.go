@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"os"
 
 	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 )
@@ -13,6 +14,13 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// Open it first: the SDK reads an empty file as no bytes without opening
+	// it, so an unreadable empty file would otherwise upload.
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, convertSDKError(err)
+	}
+	_ = f.Close()
 	body, err := fizzy.FileBody("", path)
 	if err != nil {
 		return nil, convertSDKError(err)

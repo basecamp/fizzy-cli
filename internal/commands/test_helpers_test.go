@@ -75,6 +75,7 @@ func mockHandler(mock *MockClient) http.Handler {
 			return
 		}
 		if r.Method == "PUT" && path == testStoragePath {
+			mock.StoragePutAttempts++
 			data, _ := io.ReadAll(r.Body)
 			sum := md5.Sum(data)
 			if r.Header.Get("Content-MD5") != base64.StdEncoding.EncodeToString(sum[:]) {
