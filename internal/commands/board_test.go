@@ -364,9 +364,8 @@ func TestBoardCreate(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		body := mock.PostCalls[0].Body.(map[string]any)
-		// all_access=false is omitted from JSON (bool omitempty), which is equivalent to false
-		if v, ok := body["all_access"]; ok && v != false {
-			t.Errorf("expected all_access false or absent, got %v", body["all_access"])
+		if v, ok := body["all_access"]; !ok || v != false {
+			t.Errorf("expected all_access false sent, got %v (present %v)", v, ok)
 		}
 		if body["auto_postpone_period_in_days"] != float64(7) {
 			t.Errorf("expected auto_postpone_period_in_days 7, got %v", body["auto_postpone_period_in_days"])
@@ -374,7 +373,71 @@ func TestBoardCreate(t *testing.T) {
 	})
 }
 
+func TestBoardCreateAllAccessOnlySendsTrueOrFalse(t *testing.T) {
+	for value, want := range map[string]any{"true": true, "false": false, "maybe": nil} {
+		t.Run(value, func(t *testing.T) {
+			mock := NewMockClient()
+			mock.PostResponse = &client.APIResponse{StatusCode: 201, Data: map[string]any{"id": "789"}}
+			SetTestModeWithSDK(mock)
+			SetTestConfig("token", "account", "https://api.example.com")
+			defer resetTest()
+
+			boardCreateName, boardCreateAllAccess = "Board", value
+			err := boardCreateCmd.RunE(boardCreateCmd, []string{})
+			boardCreateName, boardCreateAllAccess = "", ""
+
+			assertExitCode(t, err, 0)
+			body, _ := mock.PostCalls[0].Body.(map[string]any)
+			if got, ok := body["all_access"]; (want == nil && ok) || (want != nil && got != want) {
+				t.Errorf("all_access = %v (present %v), want %v", got, ok, want)
+			}
+		})
+	}
+}
+
+func TestBoardUpdatePrintsTheBoardAsSent(t *testing.T) {
+	mock := NewMockClient()
+	mock.PatchResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{
+		"id": "123", "name": "Board", "public_description": "",
+	}}
+	result := SetTestModeWithSDK(mock)
+	SetTestConfig("token", "account", "https://api.example.com")
+	defer resetTest()
+
+	boardUpdateAllAccess = "false"
+	err := boardUpdateCmd.RunE(boardUpdateCmd, []string{"123"})
+	boardUpdateAllAccess = ""
+
+	assertExitCode(t, err, 0)
+	data := responseDataMap(t, result)
+	if v, ok := data["public_description"]; !ok || v != "" {
+		t.Errorf("public_description = %v (present %v), want the empty string Fizzy sent", v, ok)
+	}
+}
+
 func TestBoardUpdate(t *testing.T) {
+	// The typed request sends all_access: false now that the SDK's field is a
+	// pointer; a value other than true or false sends nothing, as before.
+	for value, want := range map[string]any{"true": true, "false": false, "maybe": nil} {
+		t.Run("all_access "+value, func(t *testing.T) {
+			mock := NewMockClient()
+			mock.PatchResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{"id": "123"}}
+			SetTestModeWithSDK(mock)
+			SetTestConfig("token", "account", "https://api.example.com")
+			defer resetTest()
+
+			boardUpdateAllAccess = value
+			err := boardUpdateCmd.RunE(boardUpdateCmd, []string{"123"})
+			boardUpdateAllAccess = ""
+
+			assertExitCode(t, err, 0)
+			body, _ := mock.PatchCalls[0].Body.(map[string]any)
+			if got, ok := body["all_access"]; (want == nil && ok) || (want != nil && got != want) {
+				t.Errorf("all_access = %v (present %v), want %v", got, ok, want)
+			}
+		})
+	}
+
 	t.Run("updates board name", func(t *testing.T) {
 		mock := NewMockClient()
 		mock.PatchResponse = &client.APIResponse{

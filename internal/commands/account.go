@@ -240,7 +240,7 @@ var accountJoinCodeUpdateCmd = &cobra.Command{
 		}
 
 		_, err := getSDK().Account().UpdateJoinCode(cmd.Context(), &generated.UpdateJoinCodeRequest{
-			UsageLimit: int32(accountJoinCodeUpdateUsageLimit),
+			UsageLimit: int64(accountJoinCodeUpdateUsageLimit),
 		})
 		if err != nil {
 			return convertSDKError(err)

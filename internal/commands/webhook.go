@@ -78,7 +78,7 @@ var webhookListCmd = &cobra.Command{
 			items = toSliceAny(list)
 			linkNext = parseSDKLinkNext(resp)
 		default:
-			data, resp, err := ac.Webhooks().List(cmd.Context(), boardID)
+			data, resp, err := ac.Webhooks().List(cmd.Context(), boardID, "")
 			if err != nil {
 				return convertSDKError(err)
 			}

@@ -242,6 +242,10 @@ var cardCreateCmd = &cobra.Command{
 		if cardCreateTitle == "" {
 			return newRequiredFlagError("title")
 		}
+		createdAt, err := parseCreatedAt(cmd, cardCreateCreatedAt)
+		if err != nil {
+			return err
+		}
 
 		description, err := resolveRichTextContent(cardCreateDescription, cardCreateDescriptionFile)
 		if err != nil {
@@ -264,9 +268,7 @@ var cardCreateCmd = &cobra.Command{
 		if cardCreateImage != "" {
 			req.Image = cardCreateImage
 		}
-		if cardCreateCreatedAt != "" {
-			req.CreatedAt = cardCreateCreatedAt
-		}
+		req.CreatedAt = createdAt
 
 		data, resp, err := ac.Cards().Create(cmd.Context(), req)
 		if err != nil {
@@ -331,6 +333,10 @@ var cardUpdateCmd = &cobra.Command{
 		}
 
 		cardNumber := args[0]
+		createdAt, err := parseCreatedAt(cmd, cardUpdateCreatedAt)
+		if err != nil {
+			return err
+		}
 
 		hasDescriptionInput := cardUpdateDescription != "" || cardUpdateDescriptionFile != ""
 		description, err := resolveRichTextContent(cardUpdateDescription, cardUpdateDescriptionFile)
@@ -370,9 +376,7 @@ var cardUpdateCmd = &cobra.Command{
 		if cardUpdateImage != "" {
 			req.Image = cardUpdateImage
 		}
-		if cardUpdateCreatedAt != "" {
-			req.CreatedAt = cardUpdateCreatedAt
-		}
+		req.CreatedAt = createdAt
 
 		data, _, err := getSDK().Cards().Update(cmd.Context(), cardNumber, req)
 		if err != nil {
@@ -1066,7 +1070,7 @@ func init() {
 	cardCreateCmd.Flags().StringVar(&cardCreateDescriptionFile, "description_file", "", "Read description from file (markdown or HTML)")
 	cardCreateCmd.Flags().StringArrayVar(&cardCreateAttach, "attach", nil, "Upload and append inline attachment at the end of the description. Repeatable.")
 	cardCreateCmd.Flags().StringVar(&cardCreateImage, "image", "", "Header image signed ID")
-	cardCreateCmd.Flags().StringVar(&cardCreateCreatedAt, "created-at", "", "Custom created_at timestamp")
+	cardCreateCmd.Flags().StringVar(&cardCreateCreatedAt, "created-at", "", "Custom created_at timestamp (RFC 3339, or a YYYY-MM-DD date read as midnight UTC)")
 	cardCmd.AddCommand(cardCreateCmd)
 
 	// Update
@@ -1075,7 +1079,7 @@ func init() {
 	cardUpdateCmd.Flags().StringVar(&cardUpdateDescriptionFile, "description_file", "", "Read description from file (markdown or HTML)")
 	cardUpdateCmd.Flags().StringArrayVar(&cardUpdateAttach, "attach", nil, "Upload and append inline attachment at the end of the description. Repeatable.")
 	cardUpdateCmd.Flags().StringVar(&cardUpdateImage, "image", "", "Header image signed ID")
-	cardUpdateCmd.Flags().StringVar(&cardUpdateCreatedAt, "created-at", "", "Custom created_at timestamp")
+	cardUpdateCmd.Flags().StringVar(&cardUpdateCreatedAt, "created-at", "", "Custom created_at timestamp (RFC 3339, or a YYYY-MM-DD date read as midnight UTC)")
 	cardCmd.AddCommand(cardUpdateCmd)
 
 	// Delete

@@ -12,7 +12,7 @@ func cardWithEmptyColumn(number int, extra map[string]any) map[string]any {
 		"number": float64(number),
 		"title":  "Test Card",
 		"status": "published",
-		"column": map[string]any{"id": "", "name": "", "created_at": ""},
+		"column": map[string]any{"id": "", "name": ""},
 	}
 	for k, v := range extra {
 		card[k] = v

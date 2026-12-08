@@ -77,6 +77,10 @@ func mapSDKCode(code string) string {
 	switch code {
 	case fizzy.CodeValidation:
 		return output.CodeAPI // output package has no "validation" code
+	case fizzy.CodeCacheMiss:
+		// Only a cache-only read (only-if-cached) produces it, and the CLI
+		// sends none; mapped so every SDK code lands on an output code.
+		return output.CodeAPI
 	default:
 		return code
 	}
