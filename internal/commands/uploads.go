@@ -10,11 +10,14 @@ import (
 	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 )
 
-// uploadStallTimeout bounds how long an upload may go without progress. The
-// SDK's storage PUT has no timeout of its own, so a storage server that takes
-// the body and never answers would otherwise hold the command until it's
+// uploadStallTimeout bounds how long the storage PUT may go without progress.
+// The SDK's PUT has no timeout of its own, so a storage server that takes the
+// body and never answers would otherwise hold the command until it's
 // interrupted. The legacy client gave each request 30 s in all, which cut off
-// large uploads on slow links; this resets with every chunk sent instead.
+// large uploads on slow links; this resets with every chunk sent instead. It
+// starts with the first chunk, so hashing a large file and the create (which
+// has the client's own timeout) don't count, and an empty file, which reports
+// no progress until it's stored, isn't bounded.
 var uploadStallTimeout = 2 * time.Minute
 
 var errUploadStalled = errors.New("upload stalled")
@@ -40,7 +43,8 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	watchdog := time.AfterFunc(uploadStallTimeout, func() { cancel(errUploadStalled) })
+	watchdog := time.AfterFunc(time.Hour, func() { cancel(errUploadStalled) })
+	watchdog.Stop() // armed by the first chunk sent
 	defer watchdog.Stop()
 
 	uploaded, err := getSDK().Uploads().Upload(ctx, body, &fizzy.UploadOptions{
@@ -48,7 +52,7 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 	})
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errUploadStalled) {
-			return nil, convertSDKError(fmt.Errorf("upload of %s stalled: nothing sent or answered for %s", path, uploadStallTimeout))
+			return nil, convertSDKError(fmt.Errorf("upload of %s stalled: no progress for %s", path, uploadStallTimeout))
 		}
 		return nil, convertSDKError(err)
 	}
