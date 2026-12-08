@@ -141,6 +141,10 @@ var commentCreateCmd = &cobra.Command{
 		if commentCreateCard == "" {
 			return newRequiredFlagError("card")
 		}
+		createdAt, err := parseCreatedAt(commentCreateCreatedAt)
+		if err != nil {
+			return err
+		}
 
 		body, err := resolveRichTextContent(commentCreateBody, commentCreateBodyFile)
 		if err != nil {
@@ -164,9 +168,7 @@ var commentCreateCmd = &cobra.Command{
 		}
 
 		req := &generated.CreateCommentRequest{Body: body}
-		if commentCreateCreatedAt != "" {
-			req.CreatedAt = commentCreateCreatedAt
-		}
+		req.CreatedAt = createdAt
 		data, resp, err := ac.Comments().Create(cmd.Context(), cardNumber, req)
 		if err != nil {
 			return convertSDKError(err)
@@ -303,7 +305,7 @@ func init() {
 	commentCreateCmd.Flags().StringVar(&commentCreateBody, "body", "", "Comment body (markdown or HTML)")
 	commentCreateCmd.Flags().StringVar(&commentCreateBodyFile, "body_file", "", "Read body from file (markdown or HTML)")
 	commentCreateCmd.Flags().StringArrayVar(&commentCreateAttach, "attach", nil, "Upload and append inline attachment at the end of the body. Repeatable.")
-	commentCreateCmd.Flags().StringVar(&commentCreateCreatedAt, "created-at", "", "Custom created_at timestamp")
+	commentCreateCmd.Flags().StringVar(&commentCreateCreatedAt, "created-at", "", "Custom created_at timestamp (RFC 3339, or a YYYY-MM-DD date read as midnight UTC)")
 	commentCmd.AddCommand(commentCreateCmd)
 
 	// Update

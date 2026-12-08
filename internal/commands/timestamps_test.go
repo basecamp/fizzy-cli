@@ -1,0 +1,40 @@
+package commands
+
+import (
+	"testing"
+	"time"
+
+	"github.com/basecamp/cli/output"
+)
+
+func TestParseCreatedAt(t *testing.T) {
+	cases := []struct {
+		in   string
+		want time.Time
+	}{
+		{"", time.Time{}},
+		{"2020-01-01T00:00:00Z", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"2020-01-01T08:30:15.250Z", time.Date(2020, 1, 1, 8, 30, 15, 250_000_000, time.UTC)},
+		{"2020-01-01T08:30:15-05:00", time.Date(2020, 1, 1, 13, 30, 15, 0, time.UTC)},
+		{"2020-01-01", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, c := range cases {
+		got, err := parseCreatedAt(c.in)
+		if err != nil {
+			t.Fatalf("parseCreatedAt(%q): %v", c.in, err)
+		}
+		if !got.Equal(c.want) {
+			t.Errorf("parseCreatedAt(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestParseCreatedAtRejectsUnparsable(t *testing.T) {
+	for _, in := range []string{"yesterday", "2020-01-01 10:00", "01/02/2020", "2020-01-01T10:00:00"} {
+		_, err := parseCreatedAt(in)
+		e, ok := err.(*output.Error)
+		if !ok || e.Code != output.CodeUsage {
+			t.Errorf("parseCreatedAt(%q) = %v, want a usage error", in, err)
+		}
+	}
+}
