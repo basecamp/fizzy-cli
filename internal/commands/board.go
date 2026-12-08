@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -170,7 +171,9 @@ var boardCreateCmd = &cobra.Command{
 		req := &generated.CreateBoardRequest{
 			Name: boardCreateName,
 		}
-		if boardCreateAllAccess != "" {
+		// Only true or false is sent; any other value leaves Fizzy's default,
+		// as when the field was dropped unless true.
+		if boardCreateAllAccess == "true" || boardCreateAllAccess == "false" {
 			allAccess := boardCreateAllAccess == "true"
 			req.AllAccess = &allAccess
 		}
@@ -247,7 +250,7 @@ var boardUpdateCmd = &cobra.Command{
 		if boardUpdateAutoPostponePeriodInDays != 0 {
 			req.AutoPostponePeriodInDays = int32(boardUpdateAutoPostponePeriodInDays)
 		}
-		data, _, err := getSDK().Boards().Update(cmd.Context(), boardID, req)
+		data, resp, err := getSDK().Boards().Update(cmd.Context(), boardID, req)
 		if err != nil {
 			return convertSDKError(err)
 		}
@@ -257,7 +260,14 @@ var boardUpdateCmd = &cobra.Command{
 			breadcrumb("cards", fmt.Sprintf("fizzy card list --board %s", boardID), "List cards"),
 		}
 
-		printMutation(normalizeAny(data), "", breadcrumbs)
+		// Print the board as Fizzy sent it: re-encoding the typed Board drops
+		// the fields it leaves empty (an empty public_description, say).
+		items := normalizeAny(data)
+		var raw any
+		if resp != nil && len(resp.Data) > 0 && json.Unmarshal(resp.Data, &raw) == nil && raw != nil {
+			items = raw
+		}
+		printMutation(items, "", breadcrumbs)
 		return nil
 	},
 }
