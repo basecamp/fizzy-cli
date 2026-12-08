@@ -17,6 +17,7 @@ func TestParseCreatedAt(t *testing.T) {
 		{"2020-01-01T08:30:15.250Z", time.Date(2020, 1, 1, 8, 30, 15, 250_000_000, time.UTC)},
 		{"2020-01-01T08:30:15-05:00", time.Date(2020, 1, 1, 13, 30, 15, 0, time.UTC)},
 		{"2020-01-01", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{" 2020-01-01 ", time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)},
 	}
 	for _, c := range cases {
 		got, err := parseCreatedAt(c.in)
@@ -30,7 +31,10 @@ func TestParseCreatedAt(t *testing.T) {
 }
 
 func TestParseCreatedAtRejectsUnparsable(t *testing.T) {
-	for _, in := range []string{"yesterday", "2020-01-01 10:00", "01/02/2020", "2020-01-01T10:00:00"} {
+	for _, in := range []string{"yesterday", "2020-01-01 10:00", "01/02/2020", "2020-01-01T10:00:00",
+		// Set but blank, the zero instant, and an offset that parses but can't
+		// be marshaled: each would otherwise be dropped or fail after uploads.
+		" ", "0001-01-01T00:00:00Z", "0001-01-01", "2020-01-01T00:00:00+24:00"} {
 		_, err := parseCreatedAt(in)
 		e, ok := err.(*output.Error)
 		if !ok || e.Code != output.CodeUsage {
