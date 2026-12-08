@@ -18,19 +18,31 @@ var createdAtLayouts = []string{time.RFC3339Nano, time.DateOnly}
 // string) is the zero time, which the SDK omits from the request. Anything
 // else must be a timestamp the request can carry: the zero instant would be
 // omitted just the same, and an offset outside ±24h parses but can't be
-// marshaled, so both are refused here, before any attachment uploads.
+// marshaled, so both are refused here, before any attachment uploads. Go
+// also accepts offset minutes of 60 or more and carries them into the hour
+// (+05:60 becomes +06:00), so those are refused rather than shifted.
 func parseCreatedAt(value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, nil
 	}
 	trimmed := strings.TrimSpace(value)
 	for _, layout := range createdAtLayouts {
-		if t, err := time.Parse(layout, trimmed); err == nil && sendableCreatedAt(t) {
+		if t, err := time.Parse(layout, trimmed); err == nil && sendableCreatedAt(t) && validOffsetMinutes(trimmed) {
 			return t, nil
 		}
 	}
 	return time.Time{}, errors.NewInvalidArgsError(fmt.Sprintf(
 		"--created-at must be an RFC 3339 timestamp (2026-01-31T09:30:00Z) or a date (2026-01-31), got %q", value))
+}
+
+// validOffsetMinutes reports whether a numeric zone offset's minutes, the
+// value's last two characters after a "+hh:" or "-hh:", are below 60.
+func validOffsetMinutes(value string) bool {
+	n := len(value)
+	if n < 6 || value[n-3] != ':' || (value[n-6] != '+' && value[n-6] != '-') {
+		return true
+	}
+	return value[n-2:] < "60"
 }
 
 func sendableCreatedAt(t time.Time) bool {
