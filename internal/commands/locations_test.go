@@ -2,6 +2,7 @@ package commands
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
@@ -70,11 +71,11 @@ func TestCardCreateFollowsLocationToTheCreatedCard(t *testing.T) {
 				"id": "c1", "number": 42, "title": "New Card",
 			}})
 			result := SetTestModeWithSDK(mock)
-			SetTestConfig("token", "123", testHTTPServer.URL)
-			useNumericAccount()
 			defer resetTest()
-			delegate := testHTTPServer.Config.Handler
-			testHTTPServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Answer the create with the bare 201, before the server starts.
+			testHTTPServer.Close()
+			delegate := mockHandler(mock)
+			testHTTPServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {
 					delegate.ServeHTTP(w, r)
 					return
@@ -82,7 +83,10 @@ func TestCardCreateFollowsLocationToTheCreatedCard(t *testing.T) {
 				w.Header().Set("Location", "/123/cards/42.json")
 				w.WriteHeader(http.StatusCreated)
 				_, _ = w.Write([]byte(body))
-			})
+			}))
+			SetTestSDK(testHTTPServer.URL)
+			SetTestConfig("token", "123", testHTTPServer.URL)
+			useNumericAccount()
 
 			cardCreateBoard = "123"
 			cardCreateTitle = "New Card"
