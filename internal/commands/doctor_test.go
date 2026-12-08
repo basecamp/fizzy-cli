@@ -104,7 +104,7 @@ func TestDoctorCommandHealthySetup(t *testing.T) {
 	mock.OnGet("/boards.json", &client.APIResponse{StatusCode: 200, Data: []any{
 		map[string]any{"id": "board-1", "name": "Roadmap"},
 	}})
-	mock.OnGet("/boards/board-1.json", &client.APIResponse{StatusCode: 200, Data: map[string]any{
+	mock.OnGet("/boards/board-1", &client.APIResponse{StatusCode: 200, Data: map[string]any{
 		"id":   "board-1",
 		"name": "Roadmap",
 	}})
@@ -139,6 +139,13 @@ func TestDoctorCommandHealthySetup(t *testing.T) {
 		if got := statuses[name]; got != "pass" {
 			t.Fatalf("expected %s to pass, got %q", name, got)
 		}
+	}
+
+	// The board check names the board by its typed name, read from the
+	// generated board endpoint the fixture above serves.
+	boardCheck := checkDoctorBoardAccess(context.Background(), resolveDoctorEffectiveConfig(), true)
+	if boardCheck.Status != "pass" || !strings.Contains(boardCheck.Message, `"Roadmap"`) {
+		t.Fatalf("board check = %+v, want a pass naming Roadmap", boardCheck)
 	}
 }
 
@@ -199,7 +206,7 @@ func TestDoctorWarnsOnLocalTokenStorage(t *testing.T) {
 		"accounts":      []any{map[string]any{"id": "1", "slug": "/acme", "name": "Acme"}},
 	}})
 	mock.OnGet("/boards.json", &client.APIResponse{StatusCode: 200, Data: []any{map[string]any{"id": "board-1", "name": "Roadmap"}}})
-	mock.OnGet("/boards/board-1.json", &client.APIResponse{StatusCode: 200, Data: map[string]any{"id": "board-1", "name": "Roadmap"}})
+	mock.OnGet("/boards/board-1", &client.APIResponse{StatusCode: 200, Data: map[string]any{"id": "board-1", "name": "Roadmap"}})
 
 	result := SetTestModeWithSDK(mock)
 	localConfig := "token: local-token\naccount: acme\napi_url: " + testHTTPServer.URL + "\nboard: board-1\n"
@@ -339,7 +346,7 @@ func TestDoctorAllProfilesIncludesPerProfileResults(t *testing.T) {
 		"accounts":      []any{map[string]any{"id": "1", "slug": "/acme", "name": "Acme"}},
 	}})
 	mock.OnGet("/boards.json", &client.APIResponse{StatusCode: 200, Data: []any{map[string]any{"id": "board-1", "name": "Roadmap"}}})
-	mock.OnGet("/boards/board-1.json", &client.APIResponse{StatusCode: 200, Data: map[string]any{"id": "board-1", "name": "Roadmap"}})
+	mock.OnGet("/boards/board-1", &client.APIResponse{StatusCode: 200, Data: map[string]any{"id": "board-1", "name": "Roadmap"}})
 
 	result := SetTestModeWithSDK(mock)
 	if err := profileStore.Create(&profile.Profile{Name: "walter", BaseURL: testHTTPServer.URL, Extra: map[string]json.RawMessage{"account": json.RawMessage(`"acme"`), "board": json.RawMessage(`"board-1"`)}}); err != nil {
