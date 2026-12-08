@@ -8,8 +8,8 @@ github.com/aymanbagabas/go-udiff v0.3.1 h1:LV+qyBQ2pqe0u42ZsUEtPiCaUoqgA9gYRDs3v
 github.com/aymanbagabas/go-udiff v0.3.1/go.mod h1:G0fsKmG+P6ylD0r6N/KgQD/nWzgfnl8ZBcNLgcbrw8E=
 github.com/basecamp/cli v0.2.1 h1:8GyehPVtsTXla0oOPu4QgXRjwwzJ99prlByvyi+0HRQ=
 github.com/basecamp/cli v0.2.1/go.mod h1:p8tt/DatJ2LAzWO6N6tNfV8x3gF5T3IxDTo+U8FfWPo=
-github.com/basecamp/fizzy-sdk/go v0.3.1-0.20261208215506-67331475006c h1:oY/R8Hk6lz/kPLudXYxr10mlsAseW4RjQchG8mV+GeI=
-github.com/basecamp/fizzy-sdk/go v0.3.1-0.20261208215506-67331475006c/go.mod h1:sF40FaZkba37KPVhLxy3tSJ/ihp/y3p6Bu//igkEJiQ=
+github.com/basecamp/fizzy-sdk/go v0.4.0 h1:BzBbCMXw/PQPVHuYGYc4oyN9XOCc40mekMxffR5Yn48=
+github.com/basecamp/fizzy-sdk/go v0.4.0/go.mod h1:sF40FaZkba37KPVhLxy3tSJ/ihp/y3p6Bu//igkEJiQ=
 github.com/basecamp/mcp v0.2.0 h1:s+8MYKGttZCqLFbvMJwJn5NBUhP9HueNesGJmS+koU0=
 github.com/basecamp/mcp v0.2.0/go.mod h1:1axsMWeyuLefka6qXr0gb0Nnxcjrdk3sSv6bymijRlc=
 github.com/catppuccin/go v0.3.0 h1:d+0/YicIq+hSTo5oPuRi5kOpqkVA5tAsU6dNhvRu+aY=
