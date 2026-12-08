@@ -2,6 +2,8 @@ package commands
 
 import (
 	"context"
+	"crypto/md5" //nolint:gosec // the checksum Active Storage compares
+	"encoding/base64"
 	"encoding/json"
 	stderrors "errors"
 	"io"
@@ -74,6 +76,12 @@ func mockHandler(mock *MockClient) http.Handler {
 		}
 		if r.Method == "PUT" && path == testStoragePath {
 			data, _ := io.ReadAll(r.Body)
+			sum := md5.Sum(data)
+			if r.Header.Get("Content-MD5") != base64.StdEncoding.EncodeToString(sum[:]) {
+				// What Active Storage's Disk service answers a checksum mismatch.
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
 			mock.StoragePutBodies = append(mock.StoragePutBodies, string(data))
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -227,7 +235,7 @@ func serveDirectUploadCreate(mock *MockClient, w http.ResponseWriter, r *http.Re
 		"signed_id": "signed-" + req.Blob.Filename,
 		"direct_upload": map[string]any{
 			"url":     "http://" + r.Host + testStoragePath,
-			"headers": map[string]string{"Content-Type": req.Blob.ContentType},
+			"headers": map[string]string{"Content-Type": req.Blob.ContentType, "Content-MD5": req.Blob.Checksum},
 		},
 	}
 	if resp != nil {

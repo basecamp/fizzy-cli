@@ -54,6 +54,9 @@ func TestUploadFile(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error")
 		}
+		if len(mock.UploadFileCalls) != 1 {
+			t.Errorf("expected the create to be sent once, got %d", len(mock.UploadFileCalls))
+		}
 		if len(mock.StoragePutBodies) != 0 {
 			t.Errorf("expected no storage PUT, got %d", len(mock.StoragePutBodies))
 		}
