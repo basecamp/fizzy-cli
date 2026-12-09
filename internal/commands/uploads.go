@@ -2,8 +2,11 @@ package commands
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 
+	"github.com/basecamp/cli/output"
 	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 )
 
@@ -29,7 +32,14 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 
 	uploaded, err := getSDK().Uploads().Upload(ctx, body, nil)
 	if err != nil {
-		return nil, convertSDKError(err)
+		err = convertSDKError(err)
+		// The SDK's network errors name only the host, which doesn't say
+		// which of several --attach files failed.
+		var outErr *output.Error
+		if errors.As(err, &outErr) && outErr.Code == output.CodeNetwork {
+			outErr.Message = fmt.Sprintf("upload of %s: %s", path, outErr.Message)
+		}
+		return nil, err
 	}
 	return uploaded, nil
 }

@@ -153,6 +153,9 @@ func TestUploadGivesUpOnStalledStorage(t *testing.T) {
 			if want := "stalled: no bytes moved for 2m0s while " + tt.phase; !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q doesn't say %q", err, want)
 			}
+			if !strings.Contains(outErr.Message, "file.bin") {
+				t.Errorf("message %q doesn't name the file", outErr.Message)
+			}
 			if puts != 3 {
 				t.Errorf("storage got %d PUTs, want 3", puts)
 			}
