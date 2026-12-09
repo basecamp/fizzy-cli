@@ -481,7 +481,10 @@ func initSDK(cmd *cobra.Command, apiURL, token, account string) (initErr error) 
 	var opts []fizzy.ClientOption
 	opts = append(opts, fizzy.WithUserAgent("fizzy-cli/"+cmd.Root().Version))
 	if cfgVerbose {
-		opts = append(opts, fizzy.WithHooks(fizzy.NewSlogHooks(slog.New(slog.NewTextHandler(os.Stderr, nil)))))
+		// The SDK logs requests at debug level; a nil-options handler drops
+		// everything below info, so --verbose showed nothing.
+		handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
+		opts = append(opts, fizzy.WithHooks(fizzy.NewSlogHooks(slog.New(handler))))
 	}
 	sdk = fizzy.NewClient(sdkCfg, &fizzy.StaticTokenProvider{Token: token}, opts...)
 	sdkAccount = func() *fizzy.AccountClient {

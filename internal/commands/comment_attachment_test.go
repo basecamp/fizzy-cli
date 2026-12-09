@@ -1,11 +1,28 @@
 package commands
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/basecamp/fizzy-cli/internal/client"
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	"github.com/basecamp/fizzy-sdk/go/pkg/generated"
 )
+
+// commentsFromMaps decodes comment fixtures written as API JSON into the
+// SDK's typed comments, the shape extractCommentAttachments reads.
+func commentsFromMaps(t *testing.T, raw []any) []generated.Comment {
+	t.Helper()
+	b, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var comments []generated.Comment
+	if err := json.Unmarshal(b, &comments); err != nil {
+		t.Fatal(err)
+	}
+	return comments
+}
 
 func TestExtractCommentAttachments(t *testing.T) {
 	tests := []struct {
@@ -106,7 +123,7 @@ func TestExtractCommentAttachments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := extractCommentAttachments(tt.comments)
+			result := extractCommentAttachments(commentsFromMaps(t, tt.comments))
 
 			if len(result) != tt.expectedCount {
 				t.Errorf("expected %d attachments, got %d", tt.expectedCount, len(result))

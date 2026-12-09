@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,10 +34,11 @@ func TestAppendInlineAttachmentsToContentPreservesOrderAndUploadsEachPath(t *tes
 		{StatusCode: 200, Data: map[string]any{"attachable_sgid": "sgid-b"}},
 		{StatusCode: 200, Data: map[string]any{"attachable_sgid": "sgid-a-2"}},
 	}
-	SetTestMode(mock)
-	defer ResetTestMode()
+	SetTestModeWithSDK(mock)
+	SetTestConfig("token", "account", testHTTPServer.URL)
+	defer resetTest()
 
-	got, err := appendInlineAttachmentsToContent("Body", []string{pathA, pathB, pathA})
+	got, err := appendInlineAttachmentsToContent(context.Background(), "Body", []string{pathA, pathB, pathA})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -54,7 +56,7 @@ func TestAppendInlineAttachmentsToContentPreservesOrderAndUploadsEachPath(t *tes
 	if len(mock.UploadFileCalls) != 3 {
 		t.Fatalf("expected 3 uploads, got %d", len(mock.UploadFileCalls))
 	}
-	if mock.UploadFileCalls[0] != pathA || mock.UploadFileCalls[1] != pathB || mock.UploadFileCalls[2] != pathA {
+	if mock.UploadFileCalls[0] != "a.txt" || mock.UploadFileCalls[1] != "b.txt" || mock.UploadFileCalls[2] != "a.txt" {
 		t.Fatalf("unexpected upload order: %#v", mock.UploadFileCalls)
 	}
 }
@@ -65,10 +67,11 @@ func TestAppendInlineAttachmentsToContentAllowsAttachmentOnlyBody(t *testing.T) 
 
 	mock := NewMockClient()
 	mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{"attachable_sgid": "sgid-only"}}
-	SetTestMode(mock)
-	defer ResetTestMode()
+	SetTestModeWithSDK(mock)
+	SetTestConfig("token", "account", testHTTPServer.URL)
+	defer resetTest()
 
-	got, err := appendInlineAttachmentsToContent("", []string{path})
+	got, err := appendInlineAttachmentsToContent(context.Background(), "", []string{path})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -81,10 +84,11 @@ func TestAppendInlineAttachmentsToContentAllowsAttachmentOnlyBody(t *testing.T) 
 
 func TestAppendInlineAttachmentsToContentErrorsForMissingFile(t *testing.T) {
 	mock := NewMockClient()
-	SetTestMode(mock)
-	defer ResetTestMode()
+	SetTestModeWithSDK(mock)
+	SetTestConfig("token", "account", testHTTPServer.URL)
+	defer resetTest()
 
-	_, err := appendInlineAttachmentsToContent("Body", []string{filepath.Join(t.TempDir(), "missing.txt")})
+	_, err := appendInlineAttachmentsToContent(context.Background(), "Body", []string{filepath.Join(t.TempDir(), "missing.txt")})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -102,14 +106,15 @@ func TestUploadAttachableSGIDsRequiresAttachableSGID(t *testing.T) {
 
 	mock := NewMockClient()
 	mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{"signed_id": "signed-only"}}
-	SetTestMode(mock)
-	defer ResetTestMode()
+	SetTestModeWithSDK(mock)
+	SetTestConfig("token", "account", testHTTPServer.URL)
+	defer resetTest()
 
-	_, err := uploadAttachableSGIDs([]string{path})
+	_, err := uploadAttachableSGIDs(context.Background(), []string{path})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "missing attachable_sgid") {
+	if !strings.Contains(err.Error(), "attachable_sgid") {
 		t.Fatalf("expected missing attachable_sgid error, got %v", err)
 	}
 }

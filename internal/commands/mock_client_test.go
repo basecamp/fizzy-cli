@@ -49,6 +49,9 @@ type MockClient struct {
 	GetWithPaginationCalls []MockCall
 	FollowLocationCalls    []string
 	UploadFileCalls        []string
+	StoragePutAttempts     int
+	StorageStall           chan struct{} // set: storage takes the PUT, signals here once, and never answers
+	StoragePutBodies       []string
 	DownloadFileCalls      []MockDownloadCall
 }
 

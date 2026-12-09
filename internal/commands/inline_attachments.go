@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"os"
@@ -23,12 +24,12 @@ func resolveRichTextContent(content string, filePath string) (string, error) {
 	return markdownToHTML(content), nil
 }
 
-func appendInlineAttachmentsToContent(content string, paths []string) (string, error) {
+func appendInlineAttachmentsToContent(ctx context.Context, content string, paths []string) (string, error) {
 	if len(paths) == 0 {
 		return content, nil
 	}
 
-	sgids, err := uploadAttachableSGIDs(paths)
+	sgids, err := uploadAttachableSGIDs(ctx, paths)
 	if err != nil {
 		return "", err
 	}
@@ -36,8 +37,7 @@ func appendInlineAttachmentsToContent(content string, paths []string) (string, e
 	return appendAttachmentTags(content, sgids), nil
 }
 
-func uploadAttachableSGIDs(paths []string) ([]string, error) {
-	client := getClient()
+func uploadAttachableSGIDs(ctx context.Context, paths []string) ([]string, error) {
 	sgids := make([]string, 0, len(paths))
 
 	for _, path := range paths {
@@ -45,22 +45,12 @@ func uploadAttachableSGIDs(paths []string) ([]string, error) {
 			return nil, err
 		}
 
-		resp, err := client.UploadFile(path)
+		// The SDK refuses a create answer without an attachable_sgid.
+		uploaded, err := uploadFile(ctx, path)
 		if err != nil {
 			return nil, err
 		}
-
-		data, ok := resp.Data.(map[string]any)
-		if !ok {
-			return nil, errors.NewError(fmt.Sprintf("Invalid attachment upload response for %s", path))
-		}
-
-		sgid, _ := data["attachable_sgid"].(string)
-		if sgid == "" {
-			return nil, errors.NewError(fmt.Sprintf("Upload response missing attachable_sgid for %s", path))
-		}
-
-		sgids = append(sgids, sgid)
+		sgids = append(sgids, uploaded.AttachableSGID)
 	}
 
 	return sgids, nil

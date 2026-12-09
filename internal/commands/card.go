@@ -251,7 +251,7 @@ var cardCreateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		description, err = appendInlineAttachmentsToContent(description, cardCreateAttach)
+		description, err = appendInlineAttachmentsToContent(cmd.Context(), description, cardCreateAttach)
 		if err != nil {
 			return err
 		}
@@ -271,19 +271,25 @@ var cardCreateCmd = &cobra.Command{
 		req.CreatedAt = createdAt
 
 		data, resp, err := ac.Cards().Create(cmd.Context(), req)
-		if err != nil {
+		if err != nil && !createdWithoutBody(resp) {
 			return convertSDKError(err)
 		}
 
-		items := normalizeAny(data)
+		var items any
+		if err == nil {
+			items = normalizeAny(data)
+		}
 		location := resp.Headers.Get("Location")
 
-		// If the API returned an empty body with a Location header (201 Created),
-		// follow the Location to fetch the created resource.
-		if items == nil && location != "" {
-			followData, _, followErr := ac.Cards().Get(cmd.Context(), locationCardNumber(location))
-			if followErr == nil {
-				items = normalizeAny(followData)
+		// If the API created the card but sent no card back (an empty body,
+		// which Create fails to decode, or a JSON null, which it decodes into a
+		// zero card), follow the Location to fetch it.
+		if (data == nil || data.Id == "") && location != "" {
+			if number, ok := createdCardNumber(ac, location); ok {
+				followData, _, followErr := ac.Cards().Get(cmd.Context(), number)
+				if followErr == nil {
+					items = normalizeAny(followData)
+				}
 			}
 		}
 
@@ -344,17 +350,13 @@ var cardUpdateCmd = &cobra.Command{
 			return err
 		}
 		if len(cardUpdateAttach) > 0 && !hasDescriptionInput {
-			currentData, _, getErr := getSDK().Cards().Get(cmd.Context(), cardNumber)
+			current, _, getErr := getSDK().Cards().Get(cmd.Context(), cardNumber)
 			if getErr != nil {
 				return convertSDKError(getErr)
 			}
-			if current, ok := normalizeAny(currentData).(map[string]any); ok {
-				if currentDescription, ok := current["description_html"].(string); ok {
-					description = currentDescription
-				}
-			}
+			description = current.DescriptionHtml
 		}
-		description, err = appendInlineAttachmentsToContent(description, cardUpdateAttach)
+		description, err = appendInlineAttachmentsToContent(cmd.Context(), description, cardUpdateAttach)
 		if err != nil {
 			return err
 		}
@@ -1020,22 +1022,6 @@ var cardMarkUnreadCmd = &cobra.Command{
 		printMutation(map[string]any{}, "", breadcrumbs)
 		return nil
 	},
-}
-
-// locationCardNumber extracts a card number from a Location header path.
-// Example: "/account/cards/42.json" → "42"
-func locationCardNumber(location string) string {
-	// Strip query string and fragment
-	if i := strings.IndexAny(location, "?#"); i >= 0 {
-		location = location[:i]
-	}
-	// Strip trailing .json
-	location = strings.TrimSuffix(location, ".json")
-	// Take the last path segment
-	if i := strings.LastIndex(location, "/"); i >= 0 {
-		return location[i+1:]
-	}
-	return location
 }
 
 func init() {

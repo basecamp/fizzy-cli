@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
 	"github.com/basecamp/fizzy-sdk/go/pkg/generated"
 	"github.com/spf13/cobra"
 )
@@ -118,18 +119,19 @@ var boardShowCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		resp, err := getSDK().Get(cmd.Context(), "/boards/"+boardID+".json")
+		board, resp, err := getSDK().Boards().Get(cmd.Context(), boardID)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
+		// Print the body as Fizzy sent it; the typed board only names the
+		// summary. Re-encoding the struct would drop an empty
+		// public_description and turn a null email_address into "".
 		items := normalizeAny(resp.Data)
 
 		summary := "Board"
-		if board, ok := items.(map[string]any); ok {
-			if name, ok := board["name"].(string); ok && name != "" {
-				summary = fmt.Sprintf("Board: %s", name)
-			}
+		if board.Name != "" {
+			summary = fmt.Sprintf("Board: %s", board.Name)
 		}
 
 		breadcrumbs := []Breadcrumb{
@@ -311,10 +313,13 @@ var boardPublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		client := getClient()
-		resp, err := client.Post("/boards/"+boardID+"/publication.json", nil)
-		if err != nil {
-			return err
+		// Fizzy answers with the published board, public_url included. Print
+		// the body as Fizzy sent it, as board show does: re-encoding the typed
+		// Board would drop fields it leaves empty. An error with a response is
+		// the body failing to decode, which responseJSON reports below.
+		_, resp, err := getSDK().Boards().Publish(cmd.Context(), boardID)
+		if err != nil && resp == nil {
+			return convertSDKError(err)
 		}
 
 		breadcrumbs := []Breadcrumb{
@@ -323,7 +328,10 @@ var boardPublishCmd = &cobra.Command{
 			breadcrumb("unpublish", fmt.Sprintf("fizzy board unpublish %s", boardID), "Disable public board link"),
 		}
 
-		data := resp.Data
+		data, err := responseJSON(resp)
+		if err != nil {
+			return err
+		}
 		if data == nil {
 			data = map[string]any{"published": true}
 		}
@@ -345,9 +353,11 @@ var boardUnpublishCmd = &cobra.Command{
 
 		boardID := args[0]
 
-		client := getClient()
-		_, err := client.Delete("/boards/" + boardID + "/publication.json")
+		resp, err := getSDK().Boards().Unpublish(cmd.Context(), boardID)
 		if err != nil {
+			return convertSDKError(err)
+		}
+		if _, err := responseJSON(resp); err != nil {
 			return err
 		}
 
@@ -782,4 +792,19 @@ func init() {
 	// Involvement
 	boardInvolvementCmd.Flags().StringVar(&boardInvolvementInvolvement, "involvement", "", "Involvement level (required)")
 	boardCmd.AddCommand(boardInvolvementCmd)
+}
+
+// responseJSON decodes a response body the CLI echoes. An empty body is nil;
+// anything else must be JSON. A body that isn't (a proxy's sign-in or
+// maintenance page answering 200, or only whitespace) is an error rather than
+// a success the CLI reports on its own, as the legacy client's parse was.
+func responseJSON(resp *fizzy.Response) (any, error) {
+	if resp == nil || len(resp.Data) == 0 {
+		return nil, nil
+	}
+	var body any
+	if err := json.Unmarshal(resp.Data, &body); err != nil {
+		return nil, errors.NewError("Failed to parse JSON response: " + err.Error())
+	}
+	return body, nil
 }

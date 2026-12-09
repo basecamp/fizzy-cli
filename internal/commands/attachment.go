@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -45,24 +44,16 @@ Use --include-comments to also include attachments from comments on the card.`,
 			return err
 		}
 
-		ac := getSDK()
-		cardData, _, err := ac.Cards().Get(cmd.Context(), args[0])
+		card, _, err := getSDK().Cards().Get(cmd.Context(), args[0])
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		cardMap := toMap(cardData)
-		if cardMap == nil {
-			return errors.NewError("Invalid card response")
-		}
-
-		descriptionHTML, _ := cardMap["description_html"].(string)
-		attachments := parseAttachments(descriptionHTML)
+		attachments := parseAttachments(card.DescriptionHtml)
 
 		if attachmentsShowIncludeComments {
-			pages, err := ac.GetAll(cmd.Context(), "/cards/"+args[0]+"/comments.json")
+			comments, err := listCardComments(cmd.Context(), args[0])
 			if err == nil {
-				comments := rawPagesToSlice(pages)
 				commentAttachments := extractCommentAttachments(comments)
 				// Re-index and append
 				for _, ca := range commentAttachments {
@@ -100,24 +91,16 @@ Use 'fizzy card attachments show CARD_NUMBER' to see available attachments and t
 
 		cardNumber := args[0]
 
-		ac := getSDK()
-		cardData, _, err := ac.Cards().Get(cmd.Context(), cardNumber)
+		card, _, err := getSDK().Cards().Get(cmd.Context(), cardNumber)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		cardMap := toMap(cardData)
-		if cardMap == nil {
-			return errors.NewError("Invalid card response")
-		}
-
-		descriptionHTML, _ := cardMap["description_html"].(string)
-		attachments := parseAttachments(descriptionHTML)
+		attachments := parseAttachments(card.DescriptionHtml)
 
 		if attachmentsDownloadIncludeComments {
-			pages, err := ac.GetAll(cmd.Context(), "/cards/"+cardNumber+"/comments.json")
+			comments, err := listCardComments(cmd.Context(), cardNumber)
 			if err == nil {
-				comments := rawPagesToSlice(pages)
 				commentAttachments := extractCommentAttachments(comments)
 				for _, ca := range commentAttachments {
 					ca.Index = len(attachments) + 1
@@ -170,18 +153,6 @@ Use 'fizzy card attachments show CARD_NUMBER' to see available attachments and t
 		}, "", nil)
 		return nil
 	},
-}
-
-// rawPagesToSlice converts []json.RawMessage to []any (each element is a map[string]any).
-func rawPagesToSlice(pages []json.RawMessage) []any {
-	result := make([]any, 0, len(pages))
-	for _, raw := range pages {
-		var v any
-		if json.Unmarshal(raw, &v) == nil {
-			result = append(result, v)
-		}
-	}
-	return result
 }
 
 // parseAttachments extracts attachment information from description_html

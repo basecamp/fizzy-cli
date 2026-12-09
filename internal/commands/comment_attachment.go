@@ -1,12 +1,23 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
 	"github.com/basecamp/fizzy-cli/internal/errors"
+	fizzy "github.com/basecamp/fizzy-sdk/go/pkg/fizzy"
+	"github.com/basecamp/fizzy-sdk/go/pkg/generated"
 	"github.com/spf13/cobra"
 )
+
+// listCardComments reads every comment on a card, typed, a page at a time.
+func listCardComments(ctx context.Context, cardNumber string) ([]generated.Comment, error) {
+	comments := getSDK().Comments()
+	return readAllPages(ctx, func(ctx context.Context, continuation string) (*fizzy.Page[generated.Comment], error) {
+		return comments.ListPage(ctx, cardNumber, "", continuation)
+	})
+}
 
 // CommentAttachment extends Attachment with comment context
 type CommentAttachment struct {
@@ -36,13 +47,11 @@ var commentAttachmentsShowCmd = &cobra.Command{
 			return newRequiredFlagError("card")
 		}
 
-		ac := getSDK()
-		pages, err := ac.GetAll(cmd.Context(), "/cards/"+commentAttachmentsShowCard+"/comments.json")
+		comments, err := listCardComments(cmd.Context(), commentAttachmentsShowCard)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		comments := rawPagesToSlice(pages)
 		attachments := extractCommentAttachments(comments)
 
 		summary := fmt.Sprintf("%d attachments across %d comments on card #%s", len(attachments), len(comments), commentAttachmentsShowCard)
@@ -84,13 +93,11 @@ Use 'fizzy comment attachments show --card CARD_NUMBER' to see available attachm
 			return newRequiredFlagError("card")
 		}
 
-		ac := getSDK()
-		pages, err := ac.GetAll(cmd.Context(), "/cards/"+commentAttachmentsDownloadCard+"/comments.json")
+		comments, err := listCardComments(cmd.Context(), commentAttachmentsDownloadCard)
 		if err != nil {
 			return convertSDKError(err)
 		}
 
-		comments := rawPagesToSlice(pages)
 		attachments := extractCommentAttachments(comments)
 
 		if len(attachments) == 0 {
@@ -139,25 +146,13 @@ Use 'fizzy comment attachments show --card CARD_NUMBER' to see available attachm
 }
 
 // extractCommentAttachments parses all comments and returns attachments with comment context
-func extractCommentAttachments(comments []any) []CommentAttachment {
+func extractCommentAttachments(comments []generated.Comment) []CommentAttachment {
 	var allAttachments []CommentAttachment
 	globalIndex := 1
 
-	for _, c := range comments {
-		comment, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-
-		commentID, _ := comment["id"].(string)
-
-		// Comment body is an object with html and plain_text fields
-		bodyObj, ok := comment["body"].(map[string]any)
-		if !ok {
-			continue
-		}
-
-		bodyHTML, _ := bodyObj["html"].(string)
+	for _, comment := range comments {
+		commentID := comment.Id
+		bodyHTML := comment.Body.Html
 		if bodyHTML == "" {
 			continue
 		}

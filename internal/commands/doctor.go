@@ -814,7 +814,7 @@ func checkDoctorBoardAccess(ctx context.Context, eff doctorEffectiveConfig, verb
 		return DoctorCheck{Name: "Default Board", Status: "fail", Message: "SDK initialization failed", Hint: err.Error()}
 	}
 	start := time.Now()
-	resp, err := accountClient.Get(ctx, "/boards/"+eff.Board+".json")
+	board, _, err := accountClient.Boards().Get(ctx, eff.Board)
 	if err != nil {
 		conv := convertSDKError(err)
 		var outErr *output.Error
@@ -824,10 +824,8 @@ func checkDoctorBoardAccess(ctx context.Context, eff doctorEffectiveConfig, verb
 		return DoctorCheck{Name: "Default Board", Status: "fail", Message: fmt.Sprintf("Cannot access board %s", eff.Board), Hint: err.Error()}
 	}
 	name := eff.Board
-	if board, ok := normalizeAny(resp.Data).(map[string]any); ok {
-		if boardName, ok := board["name"].(string); ok && boardName != "" {
-			name = boardName
-		}
+	if board.Name != "" {
+		name = board.Name
 	}
 	msg := fmt.Sprintf("Board %s accessible", eff.Board)
 	if verbose {
