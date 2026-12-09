@@ -2,6 +2,7 @@ package commands
 
 import (
 	stderrors "errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -50,7 +51,7 @@ type MockClient struct {
 	FollowLocationCalls    []string
 	UploadFileCalls        []string
 	StoragePutAttempts     int
-	StorageStall           chan struct{} // set: storage takes the PUT, signals here once, and never answers
+	StoragePut             http.HandlerFunc // set: answers the storage PUT
 	StoragePutBodies       []string
 	DownloadFileCalls      []MockDownloadCall
 }
