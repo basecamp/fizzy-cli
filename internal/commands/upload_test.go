@@ -17,17 +17,19 @@ import (
 func TestWatchStalls(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	progress, stop := watchStalls(cancel, 50*time.Millisecond)
+	// The timeout is 20 times the progress interval, so a slow scheduler
+	// doesn't let it fire between two calls.
+	progress, stop := watchStalls(cancel, 200*time.Millisecond)
 	defer stop()
 
 	// Not armed until the first chunk: hashing and the create don't count.
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(400 * time.Millisecond)
 	if ctx.Err() != nil {
 		t.Fatal("cancelled before any progress")
 	}
 
 	// Steady progress for several times the timeout keeps it alive.
-	for range 30 {
+	for range 80 {
 		progress(1, 2)
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -123,6 +125,13 @@ func TestUploadFile(t *testing.T) {
 			defer func(d time.Duration) { uploadStallTimeout = d }(uploadStallTimeout)
 			uploadStallTimeout = 200 * time.Millisecond
 
+			// Cancel the upload if the stall timer never fires, so the test
+			// fails rather than waiting on the stalled handler in cleanup.
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			uploadFileCmd.SetContext(ctx)
+			defer uploadFileCmd.SetContext(context.Background())
+
 			done := make(chan error, 1)
 			go func() { done <- uploadFileCmd.RunE(uploadFileCmd, []string{path}) }()
 			select {
@@ -131,6 +140,8 @@ func TestUploadFile(t *testing.T) {
 					t.Fatalf("expected a stalled upload error, got %v", err)
 				}
 			case <-time.After(10 * time.Second):
+				cancel()
+				<-done
 				t.Fatal("upload still waiting on a storage server that never answers")
 			}
 			select {
