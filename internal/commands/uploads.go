@@ -16,8 +16,8 @@ import (
 // interrupted. The legacy client gave each request 30 s in all, which cut off
 // large uploads on slow links; this resets with every chunk sent instead. It
 // starts with the first chunk, so hashing a large file and the create (which
-// has the client's own timeout) don't count, and an empty file, which reports
-// no progress until it's stored, isn't bounded.
+// has the client's own timeout) don't count. An empty file reports no progress
+// until it's stored, so its timer starts at once.
 var uploadStallTimeout = 2 * time.Minute
 
 var errUploadStalled = errors.New("upload stalled")
@@ -35,7 +35,11 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 	if err != nil {
 		return nil, convertSDKError(err)
 	}
+	info, err := f.Stat()
 	_ = f.Close()
+	if err != nil {
+		return nil, convertSDKError(err)
+	}
 	body, err := fizzy.FileBody("", path)
 	if err != nil {
 		return nil, convertSDKError(err)
@@ -45,6 +49,11 @@ func uploadFile(ctx context.Context, path string) (*fizzy.UploadedFile, error) {
 	defer cancel(nil)
 	progress, stop := watchStalls(cancel, uploadStallTimeout)
 	defer stop()
+	if info.Size() == 0 {
+		// An empty file reports no progress until it's stored and takes no
+		// time to hash, so its timer starts now.
+		progress(0, 0)
+	}
 
 	uploaded, err := getSDK().Uploads().Upload(ctx, body, &fizzy.UploadOptions{OnProgress: progress})
 	if err != nil {

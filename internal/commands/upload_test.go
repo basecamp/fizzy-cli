@@ -103,34 +103,43 @@ func TestUploadFile(t *testing.T) {
 		}
 	})
 
-	t.Run("gives up on a storage server that never answers", func(t *testing.T) {
-		mock := NewMockClient()
-		mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{
-			"signed_id": "abc123", "attachable_sgid": "sgid-1",
-		}}
-		mock.StorageStall = make(chan struct{}, 1)
-		SetTestModeWithSDK(mock)
-		SetTestConfig("token", "account", "https://api.example.com")
-		defer resetTest()
-		defer func(d time.Duration) { uploadStallTimeout = d }(uploadStallTimeout)
-		uploadStallTimeout = 200 * time.Millisecond
-
-		done := make(chan error, 1)
-		go func() { done <- uploadFileCmd.RunE(uploadFileCmd, []string{"mock_client_test.go"}) }()
-		select {
-		case err := <-done:
-			if err == nil || !strings.Contains(err.Error(), "stalled") {
-				t.Fatalf("expected a stalled upload error, got %v", err)
+	for name, file := range map[string]string{"": "mock_client_test.go", " with an empty file": "empty"} {
+		t.Run("gives up on a storage server that never answers"+name, func(t *testing.T) {
+			path := file
+			if file == "empty" {
+				path = filepath.Join(t.TempDir(), "empty.txt")
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("upload still waiting on a storage server that never answers")
-		}
-		select {
-		case <-mock.StorageStall:
-		default:
-			t.Error("expected the PUT to reach storage")
-		}
-	})
+			mock := NewMockClient()
+			mock.UploadFileResponse = &client.APIResponse{StatusCode: 200, Data: map[string]any{
+				"signed_id": "abc123", "attachable_sgid": "sgid-1",
+			}}
+			mock.StorageStall = make(chan struct{}, 1)
+			SetTestModeWithSDK(mock)
+			SetTestConfig("token", "account", "https://api.example.com")
+			defer resetTest()
+			defer func(d time.Duration) { uploadStallTimeout = d }(uploadStallTimeout)
+			uploadStallTimeout = 200 * time.Millisecond
+
+			done := make(chan error, 1)
+			go func() { done <- uploadFileCmd.RunE(uploadFileCmd, []string{path}) }()
+			select {
+			case err := <-done:
+				if err == nil || !strings.Contains(err.Error(), "stalled") {
+					t.Fatalf("expected a stalled upload error, got %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("upload still waiting on a storage server that never answers")
+			}
+			select {
+			case <-mock.StorageStall:
+			default:
+				t.Error("expected the PUT to reach storage")
+			}
+		})
+	}
 
 	t.Run("fails on an unreadable empty file", func(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
