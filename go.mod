@@ -1,6 +1,6 @@
 module github.com/basecamp/fizzy-cli
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/basecamp/cli v0.2.1
