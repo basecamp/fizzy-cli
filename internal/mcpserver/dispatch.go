@@ -42,8 +42,8 @@ var (
 //
 // Calling convention (matching fizzy-mcp-server): the tool call's params
 // object carries the operation's path and query parameters by name, and
-// every remaining entry becomes a request body property, wrapped under the
-// operation's body key. The describe action serves the schema for all
+// every remaining entry becomes a property of the flat request body the
+// SDK's own clients send. The describe action serves the schema for all
 // three. Failures are in-band isError results per MCP convention.
 type dispatcher struct {
 	account API // account-scoped operations (the catalog default)
@@ -154,8 +154,7 @@ func bodiless(data json.RawMessage) bool {
 // call maps the operation's method onto the SDK verbs. The SDK's GET and
 // DELETE take no body, so a catalog operation declaring one is refused
 // loudly rather than silently dropped — today no such operation exists,
-// and this guard keeps a future catalog sync from introducing one
-// unnoticed.
+// and this guard keeps a future SDK bump from introducing one unnoticed.
 func call(ctx context.Context, api API, method, path string, body any) (*fizzy.Response, error) {
 	if body != nil && (method == http.MethodGet || method == http.MethodDelete) {
 		return nil, fmt.Errorf("internal error: %s %s declares a request body the SDK cannot send", method, path)
@@ -178,8 +177,7 @@ func call(ctx context.Context, api API, method, path string, body any) (*fizzy.R
 
 // buildRequest places each supplied param where the operation declares it:
 // path tokens substituted and escaped, query params encoded (arrays
-// Rails-style), body fields collected and wrapped under the operation's
-// body key. Unknown params and missing required ones are in-band errors
+// Rails-style), body fields collected into a flat body. Unknown params and missing required ones are in-band errors
 // naming what the action accepts.
 func buildRequest(op *catalog.Operation, params map[string]any) (path string, body any, err error) {
 	pathParams := map[string]bool{}
@@ -243,11 +241,7 @@ func buildRequest(op *catalog.Operation, params map[string]any) (path string, bo
 		}
 	}
 	if len(bodyValues) > 0 {
-		if op.BodyKey != "" {
-			body = map[string]any{op.BodyKey: bodyValues}
-		} else {
-			body = bodyValues
-		}
+		body = bodyValues
 	}
 
 	if len(query) > 0 {

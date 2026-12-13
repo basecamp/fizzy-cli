@@ -1,31 +1,29 @@
-// Package catalog hand-writes the Fizzy MCP tool catalog.
+// Package catalog builds the Fizzy MCP tool catalog `fizzy mcp` serves from
+// the operation catalog fizzy-sdk embeds (github.com/basecamp/fizzy-sdk/go/pkg/fizzy/catalog).
 //
-// Where hey-mcp-server derives its catalog from hey-sdk's model exports,
-// Fizzy has no SDK model to generate from yet — so this package follows
-// basecamp-mcp-server's path instead: curated, hand-maintained domain
-// specs, mirroring Fizzy's public API docs (docs/api in the fizzy repo).
+// The SDK's catalog is generated from the same Smithy model the SDK's
+// clients are, so every served operation's method, path, parameters, body
+// schema and effect traits (destructive, open-world, untrusted content) come
+// from the spec rather than a hand-kept table. This package adds only what
+// the SDK cannot know (domains.go): which operations the CLI serves, the
+// domain each is grouped in, its snake_case action name, and a one-line
+// summary where the spec has no description to take one from.
+//
 // The rendering contract — tool description, input schema, the describe
 // payload — matches what the toolkit's catalog package generates, so the
-// wire surface stays consistent across the three servers, and generation
-// can replace this file the day a fizzy-sdk ships model exports.
+// wire surface stays consistent with the other Basecamp MCP servers.
 package catalog
 
 import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
-	toolkit "github.com/basecamp/mcp/catalog"
 	"github.com/basecamp/mcp/gateway"
 )
 
-// WriteSemantics is the toolkit catalog's behavior-model vocabulary for how
-// the server interprets a write's request body — aliased rather than
-// redefined, so the hand-written catalog speaks exactly the vocabulary the
-// fizzy-sdk model exports will use when generation replaces this package.
-type WriteSemantics = toolkit.WriteSemantics
-
-// Param is one path or query parameter of an operation.
+// Param is one path or query parameter of an operation, as callers name it.
 type Param struct {
 	Name        string         `json:"name"`
 	In          string         `json:"in"` // "path" or "query"
@@ -37,37 +35,37 @@ type Param struct {
 // Operation is one Fizzy API endpoint exposed as a gateway action:
 // everything a gateway tool needs to list, describe, and dispatch it.
 type Operation struct {
-	Action   string `json:"action"`
-	Method   string `json:"method"`
-	Path     string `json:"path"` // account-scoped unless Unscoped; {name} tokens match path Params
+	Action string `json:"action"`
+	// OperationID names the SDK catalog operation this action serves.
+	OperationID string `json:"operation_id"`
+	Method      string `json:"method"`
+	// Path is the SDK catalog's path without its "/{accountId}" prefix,
+	// which the account-scoped client supplies; {name} tokens match path
+	// Params.
+	Path     string `json:"path"`
 	Summary  string `json:"summary"`
 	Doc      string `json:"doc,omitempty"`
 	ReadOnly bool   `json:"readonly"`
-	// Idempotent marks operations safe to repeat: every read (enforced by
-	// validate), plus writes whose repeat provably converges — PUT-style
-	// updates and the documented already-published publish.
+	// Idempotent marks operations safe to repeat: every read, plus the
+	// writes the model declares @idempotent.
 	Idempotent bool `json:"idempotent"`
-	// Destructive marks operations that delete or irreversibly alter data.
-	// Curation starts from parity with the toolkit's BridgeDestructive
-	// action-name classifier; hand-reviewed exceptions are pinned by the
-	// drift test in catalog_test.go.
+	// Destructive marks operations that can remove a record, an attachment
+	// or someone's access with no way back (the model's @fizzyDestructive).
 	Destructive bool `json:"destructive"`
+	// OpenWorld marks operations that create or change a destination
+	// outside Fizzy that account content is sent to (@fizzyOpenWorld).
+	OpenWorld bool `json:"open_world"`
+	// UntrustedContent marks operations whose response can carry text
+	// written by someone other than the caller (@fizzyUntrustedContent).
+	UntrustedContent bool `json:"untrusted_content"`
 	// Paginated marks endpoints that page via the Link header; responses
 	// carry next_page when more results exist, fetched by passing page.
-	Paginated bool `json:"paginated,omitempty"`
-	// WriteSemantics declares how the server treats the request body on
-	// write — most importantly whether omitted fields are cleared. Fizzy's
-	// API docs declare no such semantics today, so no operation sets it;
-	// the field keeps describe payloads shape-compatible with the toolkit
-	// catalog until fizzy-sdk model exports carry the real values.
-	WriteSemantics *WriteSemantics `json:"write_semantics,omitempty"`
-	Params         []Param         `json:"params,omitempty"`
-	// Body is the JSON Schema of the request body's properties. The handler
-	// nests supplied fields under BodyKey when set ({"card": {...}}).
+	Paginated bool    `json:"paginated,omitempty"`
+	Params    []Param `json:"params,omitempty"`
+	// Body is the JSON Schema of the request body's properties, sent flat
+	// as the SDK's own clients send it.
 	Body map[string]any `json:"body,omitempty"`
-	// BodyKey is the wrapper key Rails wraps parameters under, "" for flat.
-	BodyKey string `json:"body_key,omitempty"`
-	// Unscoped marks the few endpoints outside the /:account_slug prefix.
+	// Unscoped marks the few endpoints outside the account prefix.
 	Unscoped bool `json:"unscoped,omitempty"`
 }
 
@@ -162,7 +160,8 @@ func (d *Domain) AnyDestructive() bool {
 
 // Description renders the tool description: the domain blurb, the gateway
 // calling convention, and a one-line summary per action. Matches the
-// toolkit catalog's generated rendering.
+// toolkit catalog's generated rendering, with an open-world note where an
+// action reaches outside Fizzy.
 func (d *Domain) Description() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n", d.Blurb)
@@ -176,6 +175,9 @@ func (d *Domain) Description() string {
 		}
 		if op.Destructive {
 			notes = append(notes, "destructive")
+		}
+		if op.OpenWorld {
+			notes = append(notes, "open-world")
 		}
 		if op.Paginated {
 			notes = append(notes, "paginated")
@@ -226,6 +228,7 @@ func (d *Domain) Describe(action string) (any, error) {
 				"summary":     op.Summary,
 				"readonly":    op.ReadOnly,
 				"destructive": op.Destructive,
+				"open_world":  op.OpenWorld,
 			})
 		}
 		return map[string]any{"domain": d.Key, "actions": summaries}, nil
@@ -247,22 +250,22 @@ func (d *Domain) ActionNames() []string {
 	return names
 }
 
-// Load validates the hand-written domains and returns them ready for the
-// gateway. Curation mistakes — duplicate actions, path tokens without a
-// matching param, a query param named like a path token — fail here, at
-// startup, not at dispatch time.
+var (
+	loaded     []*Domain
+	loadOnce   sync.Once
+	errLoading error
+)
+
+// Load builds the served domains from the SDK's embedded catalog and the
+// overlay in domains.go, validates them, and returns them ready for the
+// gateway. A curation mistake, or an SDK bump that drops or reshapes a
+// served operation, fails here, at startup, not at dispatch time. The
+// result is built once and shared; treat it as read-only.
 func Load() ([]*Domain, error) {
-	seenKeys := map[string]bool{}
-	for _, d := range Domains {
-		if seenKeys[d.Key] {
-			return nil, fmt.Errorf("duplicate domain key %q", d.Key)
-		}
-		seenKeys[d.Key] = true
-		if err := validate(d); err != nil {
-			return nil, fmt.Errorf("domain %q: %w", d.Key, err)
-		}
-	}
-	return Domains, nil
+	loadOnce.Do(func() {
+		loaded, errLoading = build(specs)
+	})
+	return loaded, errLoading
 }
 
 // GatewayDomains adapts the catalog for gateway.New.
@@ -290,16 +293,19 @@ func validate(d *Domain) error {
 			return fmt.Errorf("duplicate or reserved action %q", op.Action)
 		}
 		seen[op.Action] = true
+		if strings.TrimSpace(op.Summary) == "" {
+			return fmt.Errorf("action %q: no summary", op.Action)
+		}
 		if op.ReadOnly != (op.Method == "GET") {
 			return fmt.Errorf("action %q: readonly must mirror the method (GET and only GET reads)", op.Action)
 		}
 		if op.ReadOnly && !op.Idempotent {
 			return fmt.Errorf("action %q: read-only actions are idempotent by nature", op.Action)
 		}
-		if op.ReadOnly && op.Destructive {
+		if op.ReadOnly && (op.Destructive || op.OpenWorld) {
 			// Contradictory annotations resolve differently across MCP
 			// clients; refuse the shape rather than emit it.
-			return fmt.Errorf("action %q: declared both readonly and destructive", op.Action)
+			return fmt.Errorf("action %q: declared both readonly and destructive or open-world", op.Action)
 		}
 		if err := validateParams(op); err != nil {
 			return fmt.Errorf("action %q: %w", op.Action, err)
@@ -310,7 +316,12 @@ func validate(d *Domain) error {
 
 func validateParams(op *Operation) error {
 	pathParams := map[string]bool{}
+	names := map[string]bool{}
 	for _, p := range op.Params {
+		if names[p.Name] {
+			return fmt.Errorf("param %q declared twice", p.Name)
+		}
+		names[p.Name] = true
 		switch p.In {
 		case "path":
 			if !p.Required {
@@ -334,11 +345,16 @@ func validateParams(op *Operation) error {
 	for name := range pathParams {
 		return fmt.Errorf("path param %q does not appear in path %q", name, op.Path)
 	}
-	if op.Body != nil && op.Body["type"] != "object" {
-		return fmt.Errorf("body schema must be an object schema")
-	}
-	if op.Body == nil && op.BodyKey != "" {
-		return fmt.Errorf("body_key %q without a body schema", op.BodyKey)
+	if op.Body != nil {
+		if op.Body["type"] != "object" {
+			return fmt.Errorf("body schema must be an object schema")
+		}
+		props, _ := op.Body["properties"].(map[string]any)
+		for name := range props {
+			if names[name] {
+				return fmt.Errorf("body field %q shadows a path or query param", name)
+			}
+		}
 	}
 	return nil
 }

@@ -94,7 +94,7 @@ func runMCPCommand(t *testing.T, upstream *httptest.Server, args ...string) *mcp
 
 func TestMCPCommandServesMCP(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/test-account/boards" {
+		if r.Method != http.MethodGet || r.URL.Path != "/test-account/boards.json" {
 			t.Errorf("unexpected HTTP request: %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
 			return

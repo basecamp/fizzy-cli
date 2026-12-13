@@ -1,7 +1,0 @@
-{
-  "source": "github.com/basecamp/fizzy-mcp-server",
-  "commit": "724955bfb1c9334b9aeedb08dc077b9df8d5d0f3",
-  "path": "internal/catalog",
-  "files": ["catalog.go", "domains.go", "testdata/catalog_snapshot.txt"],
-  "synced_by": "scripts/sync-mcp-catalog.sh"
-}

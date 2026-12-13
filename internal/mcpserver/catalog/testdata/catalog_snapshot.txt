@@ -30,13 +30,15 @@ ACTIONS (RO = read-only):
 ---- describe get_identity ----
 {
   "action": "get_identity",
+  "operation_id": "GetMyIdentity",
   "method": "GET",
-  "path": "/my/identity",
+  "path": "/my/identity.json",
   "summary": "List the accounts the token can access, with your user record in each",
-  "doc": "Each account carries a slug naming it in API paths. Account-scoped actions run against the account the server is configured for; this action shows every account the token can reach.",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "unscoped": true
 }
 ==== TOOL fizzy_boards ====
@@ -51,9 +53,9 @@ ACTIONS (RO = read-only):
 - get_board (RO): Get one board
 - list_accesses (RO, paginated): List account users with their access and involvement for a board
 - list_boards (RO, paginated): List the boards you have access to
-- publish_board: Publish a board to a shareable public link (administrators only)
+- publish_board (open-world): Publish a board to a shareable public link (administrators only)
 - unpublish_board (destructive): Unpublish a board, removing public access (administrators only)
-- update_board: Update a board (administrators only)
+- update_board (destructive): Updates a board.
 ---- input schema ----
 {
   "additionalProperties": false,
@@ -85,28 +87,29 @@ ACTIONS (RO = read-only):
 ---- describe create_board ----
 {
   "action": "create_board",
+  "operation_id": "CreateBoard",
   "method": "POST",
-  "path": "/boards",
+  "path": "/boards.json",
   "summary": "Create a board",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "body": {
     "properties": {
       "all_access": {
-        "description": "Whether any user in the account can access this board (default true)",
         "type": "boolean"
       },
       "auto_postpone_period_in_days": {
-        "description": "Days of inactivity before cards are automatically postponed",
+        "description": "Days of inactivity before a card is auto-postponed. One of 3, 7, 11, 30, 90 or 365; any other value is rejected with 422.",
+        "format": "int32",
         "type": "integer"
       },
       "name": {
-        "description": "The name of the board",
         "type": "string"
       },
       "public_description": {
-        "description": "Rich text description shown on the public board page",
         "type": "string"
       }
     },
@@ -114,26 +117,26 @@ ACTIONS (RO = read-only):
       "name"
     ],
     "type": "object"
-  },
-  "body_key": "board"
+  }
 }
 ---- describe delete_board ----
 {
   "action": "delete_board",
+  "operation_id": "DeleteBoard",
   "method": "DELETE",
   "path": "/boards/{board_id}",
   "summary": "Delete a board (board administrators only)",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -142,20 +145,21 @@ ACTIONS (RO = read-only):
 ---- describe get_board ----
 {
   "action": "get_board",
+  "operation_id": "GetBoard",
   "method": "GET",
   "path": "/boards/{board_id}",
   "summary": "Get one board",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -164,30 +168,30 @@ ACTIONS (RO = read-only):
 ---- describe list_accesses ----
 {
   "action": "list_accesses",
+  "operation_id": "ListBoardAccesses",
   "method": "GET",
-  "path": "/boards/{board_id}/accesses",
+  "path": "/boards/{board_id}/accesses.json",
   "summary": "List account users with their access and involvement for a board",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     },
     {
       "name": "page",
       "in": "query",
-      "description": "Page number; responses include next_page when more results exist.",
       "schema": {
-        "description": "Page number",
+        "format": "int32",
         "type": "integer"
       }
     }
@@ -196,12 +200,15 @@ ACTIONS (RO = read-only):
 ---- describe list_boards ----
 {
   "action": "list_boards",
+  "operation_id": "ListBoards",
   "method": "GET",
-  "path": "/boards",
+  "path": "/boards.json",
   "summary": "List the boards you have access to",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
@@ -218,20 +225,21 @@ ACTIONS (RO = read-only):
 ---- describe publish_board ----
 {
   "action": "publish_board",
+  "operation_id": "PublishBoard",
   "method": "POST",
-  "path": "/boards/{board_id}/publication",
+  "path": "/boards/{board_id}/publication.json",
   "summary": "Publish a board to a shareable public link (administrators only)",
   "readonly": false,
   "idempotent": true,
   "destructive": false,
+  "open_world": true,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -240,20 +248,21 @@ ACTIONS (RO = read-only):
 ---- describe unpublish_board ----
 {
   "action": "unpublish_board",
+  "operation_id": "UnpublishBoard",
   "method": "DELETE",
-  "path": "/boards/{board_id}/publication",
+  "path": "/boards/{board_id}/publication.json",
   "summary": "Unpublish a board, removing public access (administrators only)",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -262,20 +271,22 @@ ACTIONS (RO = read-only):
 ---- describe update_board ----
 {
   "action": "update_board",
-  "method": "PUT",
+  "operation_id": "UpdateBoard",
+  "method": "PATCH",
   "path": "/boards/{board_id}",
-  "summary": "Update a board (administrators only)",
+  "summary": "Updates a board.",
+  "doc": "Updates a board. Send at least one of name, all_access, auto_postpone_period_in_days or public_description: a body without any of them (including one carrying only user_ids) is a 400.",
   "readonly": false,
   "idempotent": true,
-  "destructive": false,
+  "destructive": true,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -283,23 +294,21 @@ ACTIONS (RO = read-only):
   "body": {
     "properties": {
       "all_access": {
-        "description": "Whether any user in the account can access this board",
         "type": "boolean"
       },
       "auto_postpone_period_in_days": {
-        "description": "Days of inactivity before cards are automatically postponed",
+        "description": "Days of inactivity before a card is auto-postponed. One of 3, 7, 11, 30, 90 or 365; any other value is rejected with 422.",
+        "format": "int32",
         "type": "integer"
       },
       "name": {
-        "description": "The name of the board",
         "type": "string"
       },
       "public_description": {
-        "description": "Rich text description shown on the public board page",
         "type": "string"
       },
       "user_ids": {
-        "description": "All user IDs who should have access (only when all_access is false; replaces the whole list)",
+        "description": "Replaces the membership of a board whose all_access is false (after this update's all_access, if sent, applies): the users listed are granted access and every current member not listed loses it, the caller included, in which case the reply is a 204 with no board. On a board whose access is open to everyone (all_access true), it revokes nobody: every active user keeps access and the list changes nothing. Ids that aren't active users of the account are ignored. Omit it to leave access unchanged. It can't be sent alone (see the operation).",
         "items": {
           "type": "string"
         },
@@ -307,8 +316,7 @@ ACTIONS (RO = read-only):
       }
     },
     "type": "object"
-  },
-  "body_key": "board"
+  }
 }
 ==== TOOL fizzy_columns ====
 Workflow columns on a Fizzy board. Cards in Maybe?, Not Now, or Done live outside columns; move cards between columns with the cards tool's triage_card.
@@ -322,7 +330,7 @@ ACTIONS (RO = read-only):
 - get_column (RO): Get one column
 - list_cards (RO, paginated): List the open cards in a column
 - list_columns (RO): List a board's columns
-- update_column: Rename or recolor a column
+- update_column: Updates a column.
 ---- input schema ----
 {
   "additionalProperties": false,
@@ -352,20 +360,21 @@ ACTIONS (RO = read-only):
 ---- describe create_column ----
 {
   "action": "create_column",
+  "operation_id": "CreateColumn",
   "method": "POST",
-  "path": "/boards/{board_id}/columns",
+  "path": "/boards/{board_id}/columns.json",
   "summary": "Create a column on a board",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -373,11 +382,10 @@ ACTIONS (RO = read-only):
   "body": {
     "properties": {
       "color": {
-        "description": "Column color, e.g. var(--color-card-default) (Blue), var(--color-card-1) (Gray) through var(--color-card-8) (Pink)",
+        "description": "The column color, as its CSS value: \"var(--color-card-default)\" (Blue), \"var(--color-card-1)\" (Gray), \"var(--color-card-2)\" (Tan), \"var(--color-card-3)\" (Yellow), \"var(--color-card-4)\" (Lime), \"var(--color-card-5)\" (Aqua), \"var(--color-card-6)\" (Violet), \"var(--color-card-7)\" (Purple) or \"var(--color-card-8)\" (Pink). Any other value is stored but reads back as Blue.",
         "type": "string"
       },
       "name": {
-        "description": "The name of the column",
         "type": "string"
       }
     },
@@ -385,26 +393,26 @@ ACTIONS (RO = read-only):
       "name"
     ],
     "type": "object"
-  },
-  "body_key": "column"
+  }
 }
 ---- describe delete_column ----
 {
   "action": "delete_column",
+  "operation_id": "DeleteColumn",
   "method": "DELETE",
   "path": "/boards/{board_id}/columns/{column_id}",
   "summary": "Delete a column",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     },
@@ -412,9 +420,7 @@ ACTIONS (RO = read-only):
       "name": "column_id",
       "in": "path",
       "required": true,
-      "description": "The column ID",
       "schema": {
-        "description": "The column ID",
         "type": "string"
       }
     }
@@ -423,20 +429,21 @@ ACTIONS (RO = read-only):
 ---- describe get_column ----
 {
   "action": "get_column",
+  "operation_id": "GetColumn",
   "method": "GET",
   "path": "/boards/{board_id}/columns/{column_id}",
   "summary": "Get one column",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     },
@@ -444,9 +451,7 @@ ACTIONS (RO = read-only):
       "name": "column_id",
       "in": "path",
       "required": true,
-      "description": "The column ID",
       "schema": {
-        "description": "The column ID",
         "type": "string"
       }
     }
@@ -455,21 +460,22 @@ ACTIONS (RO = read-only):
 ---- describe list_cards ----
 {
   "action": "list_cards",
+  "operation_id": "ListColumnCards",
   "method": "GET",
-  "path": "/boards/{board_id}/columns/{column_id}/cards",
+  "path": "/boards/{board_id}/columns/{column_id}/cards.json",
   "summary": "List the open cards in a column",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     },
@@ -477,9 +483,7 @@ ACTIONS (RO = read-only):
       "name": "column_id",
       "in": "path",
       "required": true,
-      "description": "The column ID",
       "schema": {
-        "description": "The column ID",
         "type": "string"
       }
     },
@@ -497,20 +501,21 @@ ACTIONS (RO = read-only):
 ---- describe list_columns ----
 {
   "action": "list_columns",
+  "operation_id": "ListColumns",
   "method": "GET",
-  "path": "/boards/{board_id}/columns",
+  "path": "/boards/{board_id}/columns.json",
   "summary": "List a board's columns",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     }
@@ -519,20 +524,22 @@ ACTIONS (RO = read-only):
 ---- describe update_column ----
 {
   "action": "update_column",
-  "method": "PUT",
+  "operation_id": "UpdateColumn",
+  "method": "PATCH",
   "path": "/boards/{board_id}/columns/{column_id}",
-  "summary": "Rename or recolor a column",
+  "summary": "Updates a column.",
+  "doc": "Updates a column. Send at least one of name or color: an empty body is a 400.",
   "readonly": false,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "board_id",
       "in": "path",
       "required": true,
-      "description": "The board ID",
       "schema": {
-        "description": "The board ID",
         "type": "string"
       }
     },
@@ -540,9 +547,7 @@ ACTIONS (RO = read-only):
       "name": "column_id",
       "in": "path",
       "required": true,
-      "description": "The column ID",
       "schema": {
-        "description": "The column ID",
         "type": "string"
       }
     }
@@ -550,17 +555,15 @@ ACTIONS (RO = read-only):
   "body": {
     "properties": {
       "color": {
-        "description": "The column color",
+        "description": "The column color, as its CSS value: \"var(--color-card-default)\" (Blue), \"var(--color-card-1)\" (Gray), \"var(--color-card-2)\" (Tan), \"var(--color-card-3)\" (Yellow), \"var(--color-card-4)\" (Lime), \"var(--color-card-5)\" (Aqua), \"var(--color-card-6)\" (Violet), \"var(--color-card-7)\" (Purple) or \"var(--color-card-8)\" (Pink). Any other value is stored but reads back as Blue.",
         "type": "string"
       },
       "name": {
-        "description": "The name of the column",
         "type": "string"
       }
     },
     "type": "object"
-  },
-  "body_key": "column"
+  }
 }
 ==== TOOL fizzy_cards ====
 Fizzy cards: create, find, and update cards; close and reopen; move between columns (triage), boards, and Not Now; tag, assign, watch, and mark golden.
@@ -575,16 +578,16 @@ ACTIONS (RO = read-only):
 - get_card (RO): Get one card with its board, column, assignees, tags, and steps
 - list_cards (RO, paginated): List cards you have access to, filtered by board, column, tag, assignee, state, or search terms
 - mark_golden: Mark a card as golden
-- move_card: Move a card to a different board
-- postpone_card: Move a card to Not Now
+- move_card (destructive): Move a card to a different board
+- postpone_card: Moves the card to Not Now.
 - reopen_card: Reopen a closed card
-- toggle_assignment: Toggle assignment of a user to/from a card
-- toggle_tag: Toggle a tag on or off for a card, creating the tag if needed
-- triage_card: Move a card into a workflow column
+- toggle_assignment: Assigns the user to the card, or unassigns them if they are already assigned.
+- toggle_tag: Tags the card, or untags it if it already has the tag.
+- triage_card: Triages the card into a column of its board.
 - unmark_golden: Remove golden status from a card
-- untriage_card: Send a card back to triage (Maybe?)
+- untriage_card: Sends the card back to triage (Maybe?).
 - unwatch_card: Unsubscribe from notifications for a card
-- update_card: Update a card's title, description, status, or tags
+- update_card (destructive): Updates a card.
 - watch_card: Subscribe to notifications for a card
 ---- input schema ----
 {
@@ -626,21 +629,25 @@ ACTIONS (RO = read-only):
 ---- describe close_card ----
 {
   "action": "close_card",
+  "operation_id": "CloseCard",
   "method": "POST",
-  "path": "/cards/{card_number}/closure",
+  "path": "/cards/{card_number}/closure.json",
   "summary": "Close a card (move it to Done)",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -648,75 +655,69 @@ ACTIONS (RO = read-only):
 ---- describe create_card ----
 {
   "action": "create_card",
+  "operation_id": "CreateCard",
   "method": "POST",
-  "path": "/boards/{board_id}/cards",
+  "path": "/cards.json",
   "summary": "Create a card on a board (new cards start in Maybe? triage)",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
-  "params": [
-    {
-      "name": "board_id",
-      "in": "path",
-      "required": true,
-      "description": "The board ID",
-      "schema": {
-        "description": "The board ID",
-        "type": "string"
-      }
-    }
-  ],
+  "open_world": false,
+  "untrusted_content": true,
   "body": {
     "properties": {
+      "board_id": {
+        "description": "The board to create the card on. Required: without it the request is a 404.",
+        "type": "string"
+      },
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
       "description": {
-        "description": "Rich text description of the card",
         "type": "string"
       },
-      "status": {
-        "description": "Initial status (default published)",
-        "enum": [
-          "published",
-          "drafted"
-        ],
+      "image": {
+        "description": "The signed blob id of an image uploaded with CreateDirectUpload. A caller that can't make the upload has no value to send here.",
         "type": "string"
       },
-      "tag_ids": {
-        "description": "Tag IDs to apply to the card",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
+      "last_active_at": {
+        "format": "date-time",
+        "type": "string"
       },
       "title": {
-        "description": "The title of the card",
         "type": "string"
       }
     },
     "required": [
+      "board_id",
       "title"
     ],
     "type": "object"
-  },
-  "body_key": "card"
+  }
 }
 ---- describe delete_card ----
 {
   "action": "delete_card",
+  "operation_id": "DeleteCard",
   "method": "DELETE",
   "path": "/cards/{card_number}",
   "summary": "Delete a card (creator or board administrators only)",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -724,21 +725,25 @@ ACTIONS (RO = read-only):
 ---- describe get_card ----
 {
   "action": "get_card",
+  "operation_id": "GetCard",
   "method": "GET",
   "path": "/cards/{card_number}",
   "summary": "Get one card with its board, column, assignees, tags, and steps",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -746,44 +751,21 @@ ACTIONS (RO = read-only):
 ---- describe list_cards ----
 {
   "action": "list_cards",
+  "operation_id": "ListCards",
   "method": "GET",
-  "path": "/cards",
+  "path": "/cards.json",
   "summary": "List cards you have access to, filtered by board, column, tag, assignee, state, or search terms",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
-      "name": "assignee_ids",
-      "in": "query",
-      "description": "Filter by assignee user ID(s)",
-      "schema": {
-        "description": "Assignee user IDs",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      }
-    },
-    {
-      "name": "assignment_status",
-      "in": "query",
-      "description": "Filter by assignment status",
-      "schema": {
-        "description": "Assignment status",
-        "enum": [
-          "unassigned"
-        ],
-        "type": "string"
-      }
-    },
-    {
       "name": "board_ids",
       "in": "query",
-      "description": "Filter by board ID(s)",
       "schema": {
-        "description": "Board IDs",
         "items": {
           "type": "string"
         },
@@ -791,11 +773,29 @@ ACTIONS (RO = read-only):
       }
     },
     {
-      "name": "card_ids",
+      "name": "tag_ids",
       "in": "query",
-      "description": "Filter to specific card ID(s)",
       "schema": {
-        "description": "Card IDs",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    {
+      "name": "assignee_ids",
+      "in": "query",
+      "schema": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    {
+      "name": "creator_ids",
+      "in": "query",
+      "schema": {
         "items": {
           "type": "string"
         },
@@ -805,9 +805,7 @@ ACTIONS (RO = read-only):
     {
       "name": "closer_ids",
       "in": "query",
-      "description": "Filter by user ID(s) who closed the cards",
       "schema": {
-        "description": "Closer user IDs",
         "items": {
           "type": "string"
         },
@@ -815,61 +813,19 @@ ACTIONS (RO = read-only):
       }
     },
     {
-      "name": "closure",
+      "name": "card_ids",
       "in": "query",
-      "description": "Filter by closure date",
       "schema": {
-        "description": "Closure date range",
-        "enum": [
-          "today",
-          "yesterday",
-          "thisweek",
-          "lastweek",
-          "thismonth",
-          "lastmonth",
-          "thisyear",
-          "lastyear"
-        ],
-        "type": "string"
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       }
     },
     {
       "name": "column_ids",
       "in": "query",
-      "description": "Filter by workflow column ID(s); repeated values are ORed",
       "schema": {
-        "description": "Column IDs",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      }
-    },
-    {
-      "name": "creation",
-      "in": "query",
-      "description": "Filter by creation date",
-      "schema": {
-        "description": "Creation date range",
-        "enum": [
-          "today",
-          "yesterday",
-          "thisweek",
-          "lastweek",
-          "thismonth",
-          "lastmonth",
-          "thisyear",
-          "lastyear"
-        ],
-        "type": "string"
-      }
-    },
-    {
-      "name": "creator_ids",
-      "in": "query",
-      "description": "Filter by card creator ID(s)",
-      "schema": {
-        "description": "Creator user IDs",
         "items": {
           "type": "string"
         },
@@ -879,19 +835,56 @@ ACTIONS (RO = read-only):
     {
       "name": "indexed_by",
       "in": "query",
-      "description": "Filter by card state",
+      "description": "Which cards to list. Only published cards are ever listed. By default closed cards and cards postponed to Not Now are left out: \"closed\", closure or closer_ids brings closed cards in, \"not_now\" lists postponed ones, and naming cards in card_ids lifts both exclusions for those cards. Each index then selects among what remains. \"all\" (default): no further selection. \"maybe\": open, not-postponed cards awaiting triage (in no column). \"stalled\" and \"postponing_soon\": open, not-postponed cards of that kind, even where closure, closer_ids or card_ids would bring others in. \"golden\": golden cards. \"closed\": closed cards. \"not_now\": open cards postponed to Not Now, always most recently active first (sorted_by has no effect). \"draft\" lists nothing, since drafts are never listed. Any other value lists the same cards as \"all\".",
       "schema": {
-        "description": "Card state",
-        "enum": [
-          "all",
-          "maybe",
-          "closed",
-          "not_now",
-          "stalled",
-          "postponing_soon",
-          "golden"
-        ],
+        "description": "Which cards to list. Only published cards are ever listed. By default closed cards and cards postponed to Not Now are left out: \"closed\", closure or closer_ids brings closed cards in, \"not_now\" lists postponed ones, and naming cards in card_ids lifts both exclusions for those cards. Each index then selects among what remains. \"all\" (default): no further selection. \"maybe\": open, not-postponed cards awaiting triage (in no column). \"stalled\" and \"postponing_soon\": open, not-postponed cards of that kind, even where closure, closer_ids or card_ids would bring others in. \"golden\": golden cards. \"closed\": closed cards. \"not_now\": open cards postponed to Not Now, always most recently active first (sorted_by has no effect). \"draft\" lists nothing, since drafts are never listed. Any other value lists the same cards as \"all\".",
         "type": "string"
+      }
+    },
+    {
+      "name": "sorted_by",
+      "in": "query",
+      "description": "\"latest\" (default, most recently active first), \"newest\" or \"oldest\" (by creation). Any other value sorts as \"latest\".",
+      "schema": {
+        "description": "\"latest\" (default, most recently active first), \"newest\" or \"oldest\" (by creation). Any other value sorts as \"latest\".",
+        "type": "string"
+      }
+    },
+    {
+      "name": "assignment_status",
+      "in": "query",
+      "description": "\"unassigned\" lists only cards with no assignee; any other value is ignored.",
+      "schema": {
+        "description": "\"unassigned\" lists only cards with no assignee; any other value is ignored.",
+        "type": "string"
+      }
+    },
+    {
+      "name": "creation",
+      "in": "query",
+      "description": "Created within: \"today\", \"yesterday\", \"thisweek\", \"lastweek\", \"thismonth\", \"lastmonth\", \"thisyear\" or \"lastyear\"; any other value is ignored.",
+      "schema": {
+        "description": "Created within: \"today\", \"yesterday\", \"thisweek\", \"lastweek\", \"thismonth\", \"lastmonth\", \"thisyear\" or \"lastyear\"; any other value is ignored.",
+        "type": "string"
+      }
+    },
+    {
+      "name": "closure",
+      "in": "query",
+      "description": "Closed within: \"today\", \"yesterday\", \"thisweek\", \"lastweek\", \"thismonth\", \"lastmonth\", \"thisyear\" or \"lastyear\"; any other value is ignored.",
+      "schema": {
+        "description": "Closed within: \"today\", \"yesterday\", \"thisweek\", \"lastweek\", \"thismonth\", \"lastmonth\", \"thisyear\" or \"lastyear\"; any other value is ignored.",
+        "type": "string"
+      }
+    },
+    {
+      "name": "terms",
+      "in": "query",
+      "schema": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       }
     },
     {
@@ -902,65 +895,31 @@ ACTIONS (RO = read-only):
         "description": "Page number",
         "type": "integer"
       }
-    },
-    {
-      "name": "sorted_by",
-      "in": "query",
-      "description": "Sort order",
-      "schema": {
-        "description": "Sort order",
-        "enum": [
-          "latest",
-          "newest",
-          "oldest"
-        ],
-        "type": "string"
-      }
-    },
-    {
-      "name": "tag_ids",
-      "in": "query",
-      "description": "Filter by tag ID(s)",
-      "schema": {
-        "description": "Tag IDs",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      }
-    },
-    {
-      "name": "terms",
-      "in": "query",
-      "description": "Search terms to filter cards",
-      "schema": {
-        "description": "Search terms",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      }
     }
   ]
 }
 ---- describe mark_golden ----
 {
   "action": "mark_golden",
+  "operation_id": "GoldCard",
   "method": "POST",
-  "path": "/cards/{card_number}/goldness",
+  "path": "/cards/{card_number}/goldness.json",
   "summary": "Mark a card as golden",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -968,28 +927,32 @@ ACTIONS (RO = read-only):
 ---- describe move_card ----
 {
   "action": "move_card",
-  "method": "PUT",
-  "path": "/cards/{card_number}/board",
+  "operation_id": "MoveCard",
+  "method": "PATCH",
+  "path": "/cards/{card_number}/board.json",
   "summary": "Move a card to a different board",
   "readonly": false,
   "idempotent": true,
-  "destructive": false,
+  "destructive": true,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "board_id": {
-        "description": "The ID of the board to move the card to",
+        "description": "The destination board. No column can be named: a card moved to another board arrives there in no column. A published, open card that isn't postponed then awaits triage; a draft, closed or postponed card keeps its state. Naming the board the card is already on changes nothing.",
         "type": "string"
       }
     },
@@ -1002,21 +965,26 @@ ACTIONS (RO = read-only):
 ---- describe postpone_card ----
 {
   "action": "postpone_card",
+  "operation_id": "PostponeCard",
   "method": "POST",
-  "path": "/cards/{card_number}/not_now",
-  "summary": "Move a card to Not Now",
+  "path": "/cards/{card_number}/not_now.json",
+  "summary": "Moves the card to Not Now.",
+  "doc": "Moves the card to Not Now. Each call records an event, which notifies webhooks and adds a system comment to the card, even when the card's state doesn't change, so it is not safe to retry.",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1024,21 +992,25 @@ ACTIONS (RO = read-only):
 ---- describe reopen_card ----
 {
   "action": "reopen_card",
+  "operation_id": "ReopenCard",
   "method": "DELETE",
-  "path": "/cards/{card_number}/closure",
+  "path": "/cards/{card_number}/closure.json",
   "summary": "Reopen a closed card",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1046,28 +1018,32 @@ ACTIONS (RO = read-only):
 ---- describe toggle_assignment ----
 {
   "action": "toggle_assignment",
+  "operation_id": "AssignCard",
   "method": "POST",
-  "path": "/cards/{card_number}/assignments",
-  "summary": "Toggle assignment of a user to/from a card",
+  "path": "/cards/{card_number}/assignments.json",
+  "summary": "Assigns the user to the card, or unassigns them if they are already assigned.",
+  "doc": "Assigns the user to the card, or unassigns them if they are already assigned. This is a toggle: calling it again undoes it, and both outcomes return 204, so a retry or a repeat reverses the first call. Check the card first when the outcome matters.",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "assignee_id": {
-        "description": "The ID of the user to assign or unassign",
         "type": "string"
       }
     },
@@ -1080,28 +1056,33 @@ ACTIONS (RO = read-only):
 ---- describe toggle_tag ----
 {
   "action": "toggle_tag",
+  "operation_id": "TagCard",
   "method": "POST",
-  "path": "/cards/{card_number}/taggings",
-  "summary": "Toggle a tag on or off for a card, creating the tag if needed",
+  "path": "/cards/{card_number}/taggings.json",
+  "summary": "Tags the card, or untags it if it already has the tag.",
+  "doc": "Tags the card, or untags it if it already has the tag. The tag is created when the account has none with that title. This is a toggle: calling it again undoes it, and both outcomes return 204, so a retry or a repeat reverses the first call. Check the card first when the outcome matters.",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "tag_title": {
-        "description": "The title of the tag (leading # is stripped)",
+        "description": "The tag's title; surrounding whitespace and a leading \"#\" are stripped.",
         "type": "string"
       }
     },
@@ -1114,28 +1095,33 @@ ACTIONS (RO = read-only):
 ---- describe triage_card ----
 {
   "action": "triage_card",
+  "operation_id": "TriageCard",
   "method": "POST",
-  "path": "/cards/{card_number}/triage",
-  "summary": "Move a card into a workflow column",
+  "path": "/cards/{card_number}/triage.json",
+  "summary": "Triages the card into a column of its board.",
+  "doc": "Triages the card into a column of its board. Each call records an event, which notifies webhooks and adds a system comment to the card, even when the card's state doesn't change, so it is not safe to retry.",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "column_id": {
-        "description": "The ID of the column to move the card into",
+        "description": "A column on the card's board. Required: the controller finds it unconditionally.",
         "type": "string"
       }
     },
@@ -1148,21 +1134,25 @@ ACTIONS (RO = read-only):
 ---- describe unmark_golden ----
 {
   "action": "unmark_golden",
+  "operation_id": "UngoldCard",
   "method": "DELETE",
-  "path": "/cards/{card_number}/goldness",
+  "path": "/cards/{card_number}/goldness.json",
   "summary": "Remove golden status from a card",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1170,21 +1160,26 @@ ACTIONS (RO = read-only):
 ---- describe untriage_card ----
 {
   "action": "untriage_card",
+  "operation_id": "UnTriageCard",
   "method": "DELETE",
-  "path": "/cards/{card_number}/triage",
-  "summary": "Send a card back to triage (Maybe?)",
+  "path": "/cards/{card_number}/triage.json",
+  "summary": "Sends the card back to triage (Maybe?).",
+  "doc": "Sends the card back to triage (Maybe?). Each call records an event, which notifies webhooks and adds a system comment to the card, even when the card's state doesn't change, so it is not safe to retry.",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1192,21 +1187,25 @@ ACTIONS (RO = read-only):
 ---- describe unwatch_card ----
 {
   "action": "unwatch_card",
+  "operation_id": "UnwatchCard",
   "method": "DELETE",
-  "path": "/cards/{card_number}/watch",
+  "path": "/cards/{card_number}/watch.json",
   "summary": "Unsubscribe from notifications for a card",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1214,72 +1213,71 @@ ACTIONS (RO = read-only):
 ---- describe update_card ----
 {
   "action": "update_card",
-  "method": "PUT",
+  "operation_id": "UpdateCard",
+  "method": "PATCH",
   "path": "/cards/{card_number}",
-  "summary": "Update a card's title, description, status, or tags",
+  "summary": "Updates a card.",
+  "doc": "Updates a card. Send at least one of title, description, image or created_at: an empty body is a 400. Moving a card between columns is TriageCard, and between boards MoveCard.",
   "readonly": false,
   "idempotent": true,
-  "destructive": false,
+  "destructive": true,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
+      "created_at": {
+        "format": "date-time",
+        "type": "string"
+      },
       "description": {
-        "description": "Rich text description of the card",
         "type": "string"
       },
-      "status": {
-        "description": "Card status",
-        "enum": [
-          "drafted",
-          "published"
-        ],
+      "image": {
+        "description": "The signed blob id of an image uploaded with CreateDirectUpload. A caller that can't make the upload has no value to send here.",
         "type": "string"
-      },
-      "tag_ids": {
-        "description": "Tag IDs to apply to the card",
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
       },
       "title": {
-        "description": "The title of the card",
         "type": "string"
       }
     },
     "type": "object"
-  },
-  "body_key": "card"
+  }
 }
 ---- describe watch_card ----
 {
   "action": "watch_card",
+  "operation_id": "WatchCard",
   "method": "POST",
-  "path": "/cards/{card_number}/watch",
+  "path": "/cards/{card_number}/watch.json",
   "summary": "Subscribe to notifications for a card",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1324,28 +1322,35 @@ ACTIONS (RO = read-only):
 ---- describe create_comment ----
 {
   "action": "create_comment",
+  "operation_id": "CreateComment",
   "method": "POST",
-  "path": "/cards/{card_number}/comments",
+  "path": "/cards/{card_number}/comments.json",
   "summary": "Comment on a card",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "body": {
-        "description": "The comment body (supports rich text)",
+        "type": "string"
+      },
+      "created_at": {
+        "format": "date-time",
         "type": "string"
       }
     },
@@ -1353,36 +1358,37 @@ ACTIONS (RO = read-only):
       "body"
     ],
     "type": "object"
-  },
-  "body_key": "comment"
+  }
 }
 ---- describe delete_comment ----
 {
   "action": "delete_comment",
+  "operation_id": "DeleteComment",
   "method": "DELETE",
   "path": "/cards/{card_number}/comments/{comment_id}",
   "summary": "Delete a comment (comment creator only)",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "comment_id",
       "in": "path",
       "required": true,
-      "description": "The comment ID",
       "schema": {
-        "description": "The comment ID",
         "type": "string"
       }
     }
@@ -1391,30 +1397,32 @@ ACTIONS (RO = read-only):
 ---- describe get_comment ----
 {
   "action": "get_comment",
+  "operation_id": "GetComment",
   "method": "GET",
   "path": "/cards/{card_number}/comments/{comment_id}",
   "summary": "Get one comment",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "comment_id",
       "in": "path",
       "required": true,
-      "description": "The comment ID",
       "schema": {
-        "description": "The comment ID",
         "type": "string"
       }
     }
@@ -1423,22 +1431,26 @@ ACTIONS (RO = read-only):
 ---- describe list_comments ----
 {
   "action": "list_comments",
+  "operation_id": "ListComments",
   "method": "GET",
-  "path": "/cards/{card_number}/comments",
+  "path": "/cards/{card_number}/comments.json",
   "summary": "List a card's comments, oldest first",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
@@ -1455,30 +1467,32 @@ ACTIONS (RO = read-only):
 ---- describe update_comment ----
 {
   "action": "update_comment",
-  "method": "PUT",
+  "operation_id": "UpdateComment",
+  "method": "PATCH",
   "path": "/cards/{card_number}/comments/{comment_id}",
   "summary": "Update a comment (comment creator only)",
   "readonly": false,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "comment_id",
       "in": "path",
       "required": true,
-      "description": "The comment ID",
       "schema": {
-        "description": "The comment ID",
         "type": "string"
       }
     }
@@ -1486,7 +1500,6 @@ ACTIONS (RO = read-only):
   "body": {
     "properties": {
       "body": {
-        "description": "The updated comment body",
         "type": "string"
       }
     },
@@ -1494,8 +1507,7 @@ ACTIONS (RO = read-only):
       "body"
     ],
     "type": "object"
-  },
-  "body_key": "comment"
+  }
 }
 ==== TOOL fizzy_steps ====
 Steps: the checklist items on a Fizzy card.
@@ -1508,7 +1520,7 @@ ACTIONS (RO = read-only):
 - delete_step (destructive): Delete a step
 - get_step (RO): Get one step
 - list_steps (RO): List a card's steps
-- update_step: Edit a step or toggle its completion
+- update_step: Updates a step.
 ---- input schema ----
 {
   "additionalProperties": false,
@@ -1537,32 +1549,34 @@ ACTIONS (RO = read-only):
 ---- describe create_step ----
 {
   "action": "create_step",
+  "operation_id": "CreateStep",
   "method": "POST",
-  "path": "/cards/{card_number}/steps",
+  "path": "/cards/{card_number}/steps.json",
   "summary": "Add a step to a card",
   "readonly": false,
   "idempotent": false,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ],
   "body": {
     "properties": {
       "completed": {
-        "description": "Whether the step is completed (default false)",
         "type": "boolean"
       },
       "content": {
-        "description": "The step text",
         "type": "string"
       }
     },
@@ -1570,36 +1584,37 @@ ACTIONS (RO = read-only):
       "content"
     ],
     "type": "object"
-  },
-  "body_key": "step"
+  }
 }
 ---- describe delete_step ----
 {
   "action": "delete_step",
+  "operation_id": "DeleteStep",
   "method": "DELETE",
   "path": "/cards/{card_number}/steps/{step_id}",
   "summary": "Delete a step",
   "readonly": false,
-  "idempotent": false,
+  "idempotent": true,
   "destructive": true,
+  "open_world": false,
+  "untrusted_content": false,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "step_id",
       "in": "path",
       "required": true,
-      "description": "The step ID",
       "schema": {
-        "description": "The step ID",
         "type": "string"
       }
     }
@@ -1608,30 +1623,32 @@ ACTIONS (RO = read-only):
 ---- describe get_step ----
 {
   "action": "get_step",
+  "operation_id": "GetStep",
   "method": "GET",
   "path": "/cards/{card_number}/steps/{step_id}",
   "summary": "Get one step",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "step_id",
       "in": "path",
       "required": true,
-      "description": "The step ID",
       "schema": {
-        "description": "The step ID",
         "type": "string"
       }
     }
@@ -1640,21 +1657,25 @@ ACTIONS (RO = read-only):
 ---- describe list_steps ----
 {
   "action": "list_steps",
+  "operation_id": "ListSteps",
   "method": "GET",
-  "path": "/cards/{card_number}/steps",
+  "path": "/cards/{card_number}/steps.json",
   "summary": "List a card's steps",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     }
   ]
@@ -1662,30 +1683,33 @@ ACTIONS (RO = read-only):
 ---- describe update_step ----
 {
   "action": "update_step",
-  "method": "PUT",
+  "operation_id": "UpdateStep",
+  "method": "PATCH",
   "path": "/cards/{card_number}/steps/{step_id}",
-  "summary": "Edit a step or toggle its completion",
+  "summary": "Updates a step.",
+  "doc": "Updates a step. Send at least one of content or completed: an empty body is a 400.",
   "readonly": false,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "card_number",
       "in": "path",
       "required": true,
-      "description": "The card number (the number in the card's URL, not its ID)",
+      "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
       "schema": {
-        "description": "The card number (the number in the card's URL, not its ID)",
-        "type": "string"
+        "description": "A card's number: the one shown on it, sequential within the account. Fizzy\nstores it as a 64-bit integer.",
+        "format": "int64",
+        "type": "integer"
       }
     },
     {
       "name": "step_id",
       "in": "path",
       "required": true,
-      "description": "The step ID",
       "schema": {
-        "description": "The step ID",
         "type": "string"
       }
     }
@@ -1693,17 +1717,14 @@ ACTIONS (RO = read-only):
   "body": {
     "properties": {
       "completed": {
-        "description": "Whether the step is completed",
         "type": "boolean"
       },
       "content": {
-        "description": "The step text",
         "type": "string"
       }
     },
     "type": "object"
-  },
-  "body_key": "step"
+  }
 }
 ==== TOOL fizzy_tags ====
 Tags: the labels applied to cards, account-wide. Apply or remove them with the cards tool's toggle_tag.
@@ -1737,12 +1758,15 @@ ACTIONS (RO = read-only):
 ---- describe list_tags ----
 {
   "action": "list_tags",
+  "operation_id": "ListTags",
   "method": "GET",
-  "path": "/tags",
+  "path": "/tags.json",
   "summary": "List the account's tags, alphabetically",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {
@@ -1790,20 +1814,21 @@ ACTIONS (RO = read-only):
 ---- describe get_user ----
 {
   "action": "get_user",
+  "operation_id": "GetUser",
   "method": "GET",
   "path": "/users/{user_id}",
   "summary": "Get one user",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "params": [
     {
       "name": "user_id",
       "in": "path",
       "required": true,
-      "description": "The user ID",
       "schema": {
-        "description": "The user ID",
         "type": "string"
       }
     }
@@ -1812,12 +1837,15 @@ ACTIONS (RO = read-only):
 ---- describe list_users ----
 {
   "action": "list_users",
+  "operation_id": "ListUsers",
   "method": "GET",
-  "path": "/users",
+  "path": "/users.json",
   "summary": "List the account's active users",
   "readonly": true,
   "idempotent": true,
   "destructive": false,
+  "open_world": false,
+  "untrusted_content": true,
   "paginated": true,
   "params": [
     {

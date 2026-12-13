@@ -1,19 +1,17 @@
-// These tests pin the duplicated catalog: the curation validates cleanly,
-// the invariants the dispatcher relies on hold, and the full rendered
-// surface is snapshotted so any change — including a sync from the sibling
-// in fizzy-mcp-server — shows its effect as a reviewable diff. The generic
-// gateway machinery is covered by the toolkit's own suite in
-// github.com/basecamp/mcp/gateway.
+// These tests pin the catalog the CLI serves: the overlay joins the SDK
+// catalog cleanly, each derivation does what build.go says, and the full
+// rendered surface is snapshotted so any change — including an SDK bump —
+// shows its effect as a reviewable diff. The generic gateway machinery is
+// covered by the toolkit's own suite in github.com/basecamp/mcp/gateway.
 package catalog
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	toolkit "github.com/basecamp/mcp/catalog"
+	sdkcatalog "github.com/basecamp/fizzy-sdk/go/pkg/fizzy/catalog"
 	"github.com/basecamp/mcp/mcptest"
 )
 
@@ -21,9 +19,22 @@ func load(t *testing.T) []*Domain {
 	t.Helper()
 	domains, err := Load()
 	if err != nil {
-		t.Fatalf("catalog must validate cleanly: %v", err)
+		t.Fatalf("catalog must build cleanly: %v", err)
 	}
 	return domains
+}
+
+func sdkOperation(t *testing.T, id string) *sdkcatalog.Operation {
+	t.Helper()
+	c, err := sdkcatalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, ok := c.Operation(id)
+	if !ok {
+		t.Fatalf("SDK catalog has no %s", id)
+	}
+	return op
 }
 
 func TestCatalogShape(t *testing.T) {
@@ -60,34 +71,41 @@ func TestOnlyIdentityIsUnscoped(t *testing.T) {
 	}
 }
 
-// TestDestructiveMatchesBridgeClassifier pins the destructive curation to
-// the toolkit's action-name bridge classifier — the same heuristic the
-// generated catalogs fall back on until SDK behavior models carry the
-// trait — so the hand-written catalog can't silently drift from the
-// convention. Divergence is deliberate and documented, or it's an error.
-func TestDestructiveMatchesBridgeClassifier(t *testing.T) {
-	// Hand-reviewed exceptions: destructive despite a name the prefix
-	// heuristic misses. Each entry documents why.
-	exceptions := map[string]string{
-		// Unpublishing destroys the publication and its secure-token key;
-		// republishing mints a new URL, so the old public link is
-		// irrecoverable.
-		"boards/unpublish_board": "invalidates the public link for good",
-	}
+// TestServedActionsFollowTheSDK holds every served action to the SDK
+// operation it names: method, path and traits are the catalog's, never a
+// local judgment.
+func TestServedActionsFollowTheSDK(t *testing.T) {
 	for _, d := range load(t) {
 		for _, op := range d.Operations {
+			sop := sdkOperation(t, op.OperationID)
 			key := d.Key + "/" + op.Action
-			if why, ok := exceptions[key]; ok {
-				if !op.Destructive {
-					t.Errorf("%s: exception (%s) must set Destructive", key, why)
-				}
-				if toolkit.BridgeDestructive(op.Action) {
-					t.Errorf("%s: the bridge now classifies this action; drop the exception", key)
-				}
-				continue
+			if op.Method != sop.Method {
+				t.Errorf("%s: method %s, SDK %s", key, op.Method, sop.Method)
 			}
-			if got, want := op.Destructive, toolkit.BridgeDestructive(op.Action); got != want {
-				t.Errorf("%s: Destructive = %v drifts from the bridge classifier (%v) without a documented exception", key, got, want)
+			wantPath := sop.Path
+			if !op.Unscoped {
+				wantPath = strings.TrimPrefix(wantPath, accountPrefix)
+			}
+			for _, p := range sop.Params {
+				if p.In == "path" {
+					wantPath = strings.ReplaceAll(wantPath, "{"+p.Name+"}", "{"+snakeCase(p.Name)+"}")
+				}
+			}
+			if op.Path != wantPath {
+				t.Errorf("%s: path %s, want %s", key, op.Path, wantPath)
+			}
+			if op.Unscoped == strings.HasPrefix(sop.Path, accountPrefix+"/") {
+				t.Errorf("%s: unscoped = %v for SDK path %s", key, op.Unscoped, sop.Path)
+			}
+			if op.ReadOnly != sop.ReadOnly || op.Destructive != sop.IsDestructive() ||
+				op.OpenWorld != sop.IsOpenWorld() || op.UntrustedContent != sop.HasUntrustedContent() {
+				t.Errorf("%s: traits (ro %v, destructive %v, open-world %v, untrusted %v) drift from the SDK's", key, op.ReadOnly, op.Destructive, op.OpenWorld, op.UntrustedContent)
+			}
+			if op.Idempotent != (sop.ReadOnly || sop.Idempotent) {
+				t.Errorf("%s: idempotent = %v", key, op.Idempotent)
+			}
+			if _, overlaid := pagedBeyondSpec[sop.ID]; op.Paginated != (sop.Paginated() || overlaid) {
+				t.Errorf("%s: paginated = %v", key, op.Paginated)
 			}
 		}
 	}
@@ -104,6 +122,18 @@ func TestPaginatedOperationsTakePage(t *testing.T) {
 			}
 			if op.Paginated != hasPage {
 				t.Errorf("%s/%s: paginated and the page param travel together", d.Key, op.Action)
+			}
+		}
+	}
+}
+
+func TestNoParamLeaksTheAccountOrRailsArraySuffix(t *testing.T) {
+	for _, d := range load(t) {
+		for _, op := range d.Operations {
+			for _, p := range op.Params {
+				if p.Name == "accountId" || p.Name == "account_id" || strings.HasSuffix(p.Name, "[]") || p.Name != snakeCase(p.Name) {
+					t.Errorf("%s/%s: param %q", d.Key, op.Action, p.Name)
+				}
 			}
 		}
 	}
@@ -132,7 +162,182 @@ func TestBodyRequiredFieldsExist(t *testing.T) {
 	}
 }
 
+func boolPtr(b bool) *bool { return &b }
+
+func TestConvertDerivations(t *testing.T) {
+	sop := &sdkcatalog.Operation{
+		ID: "ListThings", Tag: "Things", Method: "GET",
+		Path:             "/{accountId}/boards/{boardId}/things.json",
+		ReadOnly:         true,
+		Destructive:      boolPtr(false),
+		OpenWorld:        boolPtr(false),
+		UntrustedContent: boolPtr(true),
+		Pagination:       &sdkcatalog.Pagination{Style: "link", PageParam: "page"},
+		Params: []sdkcatalog.Param{
+			{Name: "accountId", In: "path", Required: true, Schema: map[string]any{"type": "string"}},
+			{Name: "boardId", In: "path", Required: true, Schema: map[string]any{"type": "string"}},
+			{Name: "tag_ids[]", In: "query", Schema: map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+		},
+	}
+	op, err := convert(sop, actionSpec{ID: "ListThings", Action: "list_things", Summary: "List things"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op.Path != "/boards/{board_id}/things.json" || op.Unscoped {
+		t.Errorf("path = %q unscoped = %v", op.Path, op.Unscoped)
+	}
+	names := make([]string, 0, len(op.Params))
+	for _, p := range op.Params {
+		names = append(names, p.In+":"+p.Name)
+	}
+	if got := strings.Join(names, ","); got != "path:board_id,query:tag_ids,query:page" {
+		t.Errorf("params = %s", got)
+	}
+	if !op.Idempotent || !op.Paginated || !op.UntrustedContent || op.Destructive || op.OpenWorld {
+		t.Errorf("traits = %+v", op)
+	}
+	if op.Summary != "List things" {
+		t.Errorf("summary = %q", op.Summary)
+	}
+
+	unscoped := &sdkcatalog.Operation{ID: "GetMe", Method: "GET", Path: "/my/identity.json", ReadOnly: true}
+	op, err = convert(unscoped, actionSpec{Action: "get_me", Summary: "x"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !op.Unscoped || op.Path != "/my/identity.json" {
+		t.Errorf("unscoped path = %q unscoped = %v", op.Path, op.Unscoped)
+	}
+
+	write := &sdkcatalog.Operation{
+		ID: "UpdateThing", Method: "PATCH", Path: "/{accountId}/things/{thingId}",
+		Doc:         "Updates a thing. Send at least one field.\nOr else.",
+		Idempotent:  true,
+		Destructive: boolPtr(true), OpenWorld: boolPtr(true),
+		Params: []sdkcatalog.Param{{Name: "thingId", In: "path", Required: true, Schema: map[string]any{"type": "string"}}},
+	}
+	op, err = convert(write, actionSpec{Action: "update_thing"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op.Summary != "Updates a thing." || op.Doc != write.Doc {
+		t.Errorf("summary = %q", op.Summary)
+	}
+	if !op.Idempotent || !op.Destructive || !op.OpenWorld || op.ReadOnly {
+		t.Errorf("write traits = %+v", op)
+	}
+
+	unpaged := &sdkcatalog.Operation{ID: "ListOther", Method: "GET", Path: "/{accountId}/others.json", ReadOnly: true}
+	op, err = convert(unpaged, actionSpec{Action: "list_others", Summary: "x"}, "the server pages it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !op.Paginated || !hasParam(op.Params, "page") {
+		t.Errorf("overlaid pagination: paginated = %v params = %+v", op.Paginated, op.Params)
+	}
+}
+
+func TestConvertRefuses(t *testing.T) {
+	base := func() *sdkcatalog.Operation {
+		return &sdkcatalog.Operation{ID: "X", Method: "GET", Path: "/{accountId}/x.json", ReadOnly: true}
+	}
+	cases := []struct {
+		name  string
+		op    func() *sdkcatalog.Operation
+		spec  actionSpec
+		paged string
+		want  string
+	}{
+		{"summary over a spec description", func() *sdkcatalog.Operation { o := base(); o.Doc = "Does x."; return o },
+			actionSpec{Action: "x", Summary: "x"}, "", "drop the overlay summary"},
+		{"pagination overlay the SDK no longer needs", func() *sdkcatalog.Operation {
+			o := base()
+			o.Pagination = &sdkcatalog.Pagination{Style: "link"}
+			return o
+		}, actionSpec{Action: "x", Summary: "x"}, "pages", "drop the pagedBeyondSpec entry"},
+		{"[] name on a scalar", func() *sdkcatalog.Operation {
+			o := base()
+			o.Params = []sdkcatalog.Param{{Name: "ids[]", In: "query", Schema: map[string]any{"type": "string"}}}
+			return o
+		}, actionSpec{Action: "x", Summary: "x"}, "", "[] name"},
+		{"non-JSON body", func() *sdkcatalog.Operation { o := base(); o.BodyMediaType = "application/octet-stream"; return o },
+			actionSpec{Action: "x", Summary: "x"}, "", "only JSON"},
+		{"header param", func() *sdkcatalog.Operation {
+			o := base()
+			o.Params = []sdkcatalog.Param{{Name: "X-Thing", In: "header", Schema: map[string]any{"type": "string"}}}
+			return o
+		}, actionSpec{Action: "x", Summary: "x"}, "", "only path and query"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := convert(tc.op(), tc.spec, tc.paged)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestBuildRefusesAnOverlayTheSDKDoesNotBack(t *testing.T) {
+	c, err := sdkcatalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := func(actions ...actionSpec) []domainSpec {
+		return []domainSpec{{Key: "cards", Tag: "Cards", Title: "Fizzy Cards", Blurb: "b", Actions: actions}}
+	}
+	cases := []struct {
+		name  string
+		specs []domainSpec
+		paged map[string]string
+		want  string
+	}{
+		{"an operation the SDK dropped", spec(actionSpec{ID: "NoSuchOperation", Action: "x", Summary: "x"}), nil, "no longer has"},
+		{"an operation under another tag", spec(actionSpec{ID: "GetBoard", Action: "x", Summary: "x"}), nil, "is tagged"},
+		{"an operation served twice", spec(
+			actionSpec{ID: "GetCard", Action: "a", Summary: "x"},
+			actionSpec{ID: "GetCard", Action: "b", Summary: "x"},
+		), nil, "served twice"},
+		{"a missing summary", spec(actionSpec{ID: "GetCard", Action: "get_card"}), nil, "no summary"},
+		{"a pagination overlay for nothing served", spec(actionSpec{ID: "GetCard", Action: "get_card", Summary: "x"}),
+			map[string]string{"ListUsers": "x"}, "no domain serves"},
+		{"duplicate domain keys", append(spec(actionSpec{ID: "GetCard", Action: "get_card", Summary: "x"}),
+			spec(actionSpec{ID: "ListCards", Action: "list_cards", Summary: "x"})...), nil, "duplicate domain key"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := buildFrom(c, tc.specs, tc.paged)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSnakeCase(t *testing.T) {
+	for in, want := range map[string]string{"cardNumber": "card_number", "boardId": "board_id", "page": "page", "already_snake": "already_snake"} {
+		if got := snakeCase(in); got != want {
+			t.Errorf("snakeCase(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFirstSentence(t *testing.T) {
+	for in, want := range map[string]string{
+		"Updates a board. Send at least one.":          "Updates a board.",
+		"Sends the card back to triage (Maybe?). Then": "Sends the card back to triage (Maybe?).",
+		"Spans\nlines. Second.":                        "Spans lines.",
+		"No period at all":                             "No period at all",
+		"Version 1.2 ships. Next.":                     "Version 1.2 ships.",
+	} {
+		if got := firstSentence(in); got != want {
+			t.Errorf("firstSentence(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestValidateRejectsCurationMistakes(t *testing.T) {
+	str := map[string]any{"type": "string"}
 	cases := []struct {
 		name   string
 		domain *Domain
@@ -141,67 +346,76 @@ func TestValidateRejectsCurationMistakes(t *testing.T) {
 		{
 			"unsorted operations",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "b", Method: "GET", Path: "/b", ReadOnly: true},
-				{Action: "a", Method: "GET", Path: "/a", ReadOnly: true},
+				{Action: "b", Summary: "s", Method: "GET", Path: "/b", ReadOnly: true, Idempotent: true},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true},
 			}},
 			"sorted",
 		},
 		{
 			"reserved describe action",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "describe", Method: "GET", Path: "/x", ReadOnly: true},
+				{Action: "describe", Summary: "s", Method: "GET", Path: "/x", ReadOnly: true, Idempotent: true},
 			}},
 			"reserved",
 		},
 		{
 			"write marked read-only",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "POST", Path: "/a", ReadOnly: true},
+				{Action: "a", Summary: "s", Method: "POST", Path: "/a", ReadOnly: true, Idempotent: true},
 			}},
 			"readonly must mirror the method",
 		},
 		{
 			"path token without param",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "GET", Path: "/a/{id}", ReadOnly: true, Idempotent: true},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a/{id}", ReadOnly: true, Idempotent: true},
 			}},
 			"no matching path param",
 		},
 		{
 			"path param not in path",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true,
-					Params: []Param{{Name: "id", In: "path", Required: true, Schema: str("x")}}},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true,
+					Params: []Param{{Name: "id", In: "path", Required: true, Schema: str}}},
 			}},
 			"does not appear in path",
 		},
 		{
 			"missing title",
 			&Domain{Key: "x", Tool: "fizzy_x", Operations: []*Operation{
-				{Action: "a", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true},
 			}},
 			"no title",
 		},
 		{
 			"read not marked idempotent",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "GET", Path: "/a", ReadOnly: true},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true},
 			}},
 			"idempotent by nature",
 		},
 		{
 			"read marked destructive",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true, Destructive: true},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true, Destructive: true},
 			}},
 			"both readonly and destructive",
 		},
 		{
-			"body_key without body",
+			"read marked open-world",
 			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
-				{Action: "a", Method: "POST", Path: "/a", BodyKey: "thing"},
+				{Action: "a", Summary: "s", Method: "GET", Path: "/a", ReadOnly: true, Idempotent: true, OpenWorld: true},
 			}},
-			"without a body schema",
+			"open-world",
+		},
+		{
+			"body field shadowing a param",
+			&Domain{Key: "x", Tool: "fizzy_x", Title: "X", Operations: []*Operation{
+				{Action: "a", Summary: "s", Method: "POST", Path: "/a/{id}",
+					Params: []Param{{Name: "id", In: "path", Required: true, Schema: str}},
+					Body:   map[string]any{"type": "object", "properties": map[string]any{"id": str}}},
+			}},
+			"shadows",
 		},
 	}
 	for _, tc := range cases {
@@ -214,29 +428,6 @@ func TestValidateRejectsCurationMistakes(t *testing.T) {
 				t.Errorf("error = %q, want it to mention %q", err, tc.want)
 			}
 		})
-	}
-}
-
-// TestProvenanceRecordsTheSibling keeps the duplication honest: the
-// catalog is synced from fizzy-mcp-server by scripts/sync-mcp-catalog.sh,
-// and the provenance names the source commit so drift is traceable.
-func TestProvenanceRecordsTheSibling(t *testing.T) {
-	data, err := os.ReadFile("PROVENANCE.json")
-	if err != nil {
-		t.Fatalf("PROVENANCE.json: %v", err)
-	}
-	var provenance struct {
-		Source string `json:"source"`
-		Commit string `json:"commit"`
-	}
-	if err := json.Unmarshal(data, &provenance); err != nil {
-		t.Fatalf("PROVENANCE.json: %v", err)
-	}
-	if provenance.Source != "github.com/basecamp/fizzy-mcp-server" {
-		t.Errorf("provenance source = %q", provenance.Source)
-	}
-	if provenance.Commit == "" {
-		t.Error("provenance commit is empty")
 	}
 }
 
