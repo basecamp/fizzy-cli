@@ -2,7 +2,7 @@
 // transports (the toolkit's mcptest harness), and dispatched actions land
 // on a fake Fizzy (httptest) through a real fizzy-sdk client — so the
 // asserted HTTP surface (bearer auth, account scoping, query encoding,
-// body wrapping) is exactly what `fizzy mcp` sends, and the played-back
+// flat bodies) is exactly what `fizzy mcp` sends, and the played-back
 // response shapes (JSON, 204s, 201 Locations, Link pagination) are
 // rendered the way the API produces them.
 package mcpserver
@@ -21,6 +21,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/basecamp/mcp/mcptest"
+
+	"github.com/basecamp/fizzy-cli/internal/mcpserver/catalog"
 )
 
 const testAccount = "897362094"
@@ -141,7 +143,7 @@ func TestDescribeServesOperationSchema(t *testing.T) {
 		"action": "describe",
 		"params": map[string]any{"action": "triage_card"},
 	})
-	if op["method"] != "POST" || op["path"] != "/cards/{card_number}/triage" {
+	if op["method"] != "POST" || op["path"] != "/cards/{card_number}/triage.json" {
 		t.Errorf("describe = %v", op)
 	}
 }
@@ -189,7 +191,7 @@ func TestDispatchGetIsAccountScoped(t *testing.T) {
 
 func TestDispatchEncodesQueryRailsStyle(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /"+testAccount+"/cards", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /"+testAccount+"/cards.json", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		if got := query["board_ids[]"]; !slices.Equal(got, []string{"b1", "b2"}) {
 			t.Errorf("board_ids[] = %v", got)
@@ -214,10 +216,10 @@ func TestDispatchEncodesQueryRailsStyle(t *testing.T) {
 	}
 }
 
-func TestDispatchWrapsBodyAndFollowsCreatedLocation(t *testing.T) {
+func TestDispatchSendsAFlatBodyAndFollowsCreatedLocation(t *testing.T) {
 	location := "/" + testAccount + "/cards/7.json"
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /"+testAccount+"/boards/b1/cards", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /"+testAccount+"/cards.json", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)
@@ -226,8 +228,7 @@ func TestDispatchWrapsBodyAndFollowsCreatedLocation(t *testing.T) {
 		if err := json.Unmarshal(data, &body); err != nil {
 			t.Fatalf("body %q: %v", data, err)
 		}
-		card, _ := body["card"].(map[string]any)
-		if card["title"] != "Add dark mode" || card["description"] != "Please" {
+		if len(body) != 3 || body["board_id"] != "b1" || body["title"] != "Add dark mode" || body["description"] != "Please" {
 			t.Errorf("body = %s", data)
 		}
 		w.Header().Set("Location", location)
@@ -249,7 +250,7 @@ func TestDispatchWrapsBodyAndFollowsCreatedLocation(t *testing.T) {
 
 func TestDispatchReportsBodilessSuccess(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /"+testAccount+"/cards/42/triage", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /"+testAccount+"/cards/42/triage.json", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Fatal(err)
@@ -273,7 +274,7 @@ func TestDispatchReportsBodilessSuccess(t *testing.T) {
 
 func TestDispatchSurfacesPagination(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /"+testAccount+"/cards", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /"+testAccount+"/cards.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Link", `<http://example.test/`+testAccount+`/cards?page=2>; rel="next"`)
 		_, _ = w.Write([]byte(`[{"number": 1}]`))
 	})
@@ -306,7 +307,7 @@ func TestDispatchSurfacesAPIErrorsInBand(t *testing.T) {
 
 func TestIdentityIsUnscoped(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /my/identity", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /my/identity.json", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"accounts": [{"name": "37signals", "slug": "/` + testAccount + `"}]}`))
 	})
 	_, session := connect(t, Config{}, fakeFizzy(t, mux))
@@ -314,5 +315,98 @@ func TestIdentityIsUnscoped(t *testing.T) {
 	payload := callJSON(t, session, "fizzy_identity", map[string]any{"action": "get_identity"})
 	if _, ok := payload["accounts"]; !ok {
 		t.Errorf("payload = %v", payload)
+	}
+}
+
+// TestEveryActionReachesItsEndpoint dispatches every served action, writes
+// included, through the real SDK client and pins the method and path each
+// one sends: account-scoped once, with the catalog's .json suffix, and the
+// identity read outside the account.
+func TestEveryActionReachesItsEndpoint(t *testing.T) {
+	want := map[string]string{
+		"fizzy_identity/get_identity":   "GET /my/identity.json",
+		"fizzy_boards/create_board":     "POST /A/boards.json",
+		"fizzy_boards/delete_board":     "DELETE /A/boards/1",
+		"fizzy_boards/get_board":        "GET /A/boards/1",
+		"fizzy_boards/list_accesses":    "GET /A/boards/1/accesses.json",
+		"fizzy_boards/list_boards":      "GET /A/boards.json",
+		"fizzy_boards/publish_board":    "POST /A/boards/1/publication.json",
+		"fizzy_boards/unpublish_board":  "DELETE /A/boards/1/publication.json",
+		"fizzy_boards/update_board":     "PATCH /A/boards/1",
+		"fizzy_columns/create_column":   "POST /A/boards/1/columns.json",
+		"fizzy_columns/delete_column":   "DELETE /A/boards/1/columns/1",
+		"fizzy_columns/get_column":      "GET /A/boards/1/columns/1",
+		"fizzy_columns/list_cards":      "GET /A/boards/1/columns/1/cards.json",
+		"fizzy_columns/list_columns":    "GET /A/boards/1/columns.json",
+		"fizzy_columns/update_column":   "PATCH /A/boards/1/columns/1",
+		"fizzy_cards/close_card":        "POST /A/cards/1/closure.json",
+		"fizzy_cards/create_card":       "POST /A/cards.json",
+		"fizzy_cards/delete_card":       "DELETE /A/cards/1",
+		"fizzy_cards/get_card":          "GET /A/cards/1",
+		"fizzy_cards/list_cards":        "GET /A/cards.json",
+		"fizzy_cards/mark_golden":       "POST /A/cards/1/goldness.json",
+		"fizzy_cards/move_card":         "PATCH /A/cards/1/board.json",
+		"fizzy_cards/postpone_card":     "POST /A/cards/1/not_now.json",
+		"fizzy_cards/reopen_card":       "DELETE /A/cards/1/closure.json",
+		"fizzy_cards/toggle_assignment": "POST /A/cards/1/assignments.json",
+		"fizzy_cards/toggle_tag":        "POST /A/cards/1/taggings.json",
+		"fizzy_cards/triage_card":       "POST /A/cards/1/triage.json",
+		"fizzy_cards/unmark_golden":     "DELETE /A/cards/1/goldness.json",
+		"fizzy_cards/untriage_card":     "DELETE /A/cards/1/triage.json",
+		"fizzy_cards/unwatch_card":      "DELETE /A/cards/1/watch.json",
+		"fizzy_cards/update_card":       "PATCH /A/cards/1",
+		"fizzy_cards/watch_card":        "POST /A/cards/1/watch.json",
+		"fizzy_comments/create_comment": "POST /A/cards/1/comments.json",
+		"fizzy_comments/delete_comment": "DELETE /A/cards/1/comments/1",
+		"fizzy_comments/get_comment":    "GET /A/cards/1/comments/1",
+		"fizzy_comments/list_comments":  "GET /A/cards/1/comments.json",
+		"fizzy_comments/update_comment": "PATCH /A/cards/1/comments/1",
+		"fizzy_steps/create_step":       "POST /A/cards/1/steps.json",
+		"fizzy_steps/delete_step":       "DELETE /A/cards/1/steps/1",
+		"fizzy_steps/get_step":          "GET /A/cards/1/steps/1",
+		"fizzy_steps/list_steps":        "GET /A/cards/1/steps.json",
+		"fizzy_steps/update_step":       "PATCH /A/cards/1/steps/1",
+		"fizzy_tags/list_tags":          "GET /A/tags.json",
+		"fizzy_users/get_user":          "GET /A/users/1",
+		"fizzy_users/list_users":        "GET /A/users.json",
+	}
+
+	var got string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		got = r.Method + " " + strings.Replace(r.URL.Path, "/"+testAccount+"/", "/A/", 1)
+		_, _ = w.Write([]byte("{}"))
+	})
+	srv, session := connect(t, Config{}, fakeFizzy(t, mux))
+
+	seen := 0
+	for _, d := range srv.Domains() {
+		dom := d.(*catalog.Domain)
+		for _, op := range dom.Operations {
+			key := dom.Tool + "/" + op.Action
+			params := map[string]any{}
+			for _, p := range op.Params {
+				if p.Required {
+					params[p.Name] = "1"
+				}
+			}
+			if required, ok := op.Body["required"].([]any); ok {
+				for _, name := range required {
+					params[name.(string)] = "x"
+				}
+			}
+			got = ""
+			if text, isError := mcptest.CallText(t, session, dom.Tool, map[string]any{"action": op.Action, "params": params}); isError {
+				t.Errorf("%s: %s", key, text)
+				continue
+			}
+			if got != want[key] {
+				t.Errorf("%s sent %q, want %q", key, got, want[key])
+			}
+			seen++
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("dispatched %d actions, want %d", seen, len(want))
 	}
 }

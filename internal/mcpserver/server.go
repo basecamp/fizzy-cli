@@ -1,16 +1,15 @@
-// Package mcpserver assembles the MCP server behind `fizzy mcp`: the
-// hand-written Fizzy tool catalog served through the shared toolkit's
-// gateway, dispatching real API calls through the CLI's authenticated,
-// account-scoped SDK client.
+// Package mcpserver assembles the MCP server behind `fizzy mcp`: the Fizzy
+// tool catalog served through the shared toolkit's gateway, dispatching
+// real API calls through the CLI's authenticated, account-scoped SDK
+// client.
 //
 // The generic machinery — domain gateway tools, the {"action", "params"}
 // calling convention, read-only filtering, the in-band describe action —
 // lives in the shared toolkit at github.com/basecamp/mcp. The catalog in
-// internal/mcpserver/catalog is deliberately duplicated from its sibling
-// in fizzy-mcp-server (synced by scripts/sync-mcp-catalog.sh, provenance
-// recorded). This package supplies the CLI's half: wiring the catalog to
-// the gateway and the dispatcher that turns catalog operations into
-// fizzy-sdk requests.
+// internal/mcpserver/catalog is built from the operation catalog fizzy-sdk
+// embeds, plus the CLI's overlay naming what it serves. This package
+// supplies the CLI's half: wiring the catalog to the gateway and the
+// dispatcher that turns catalog operations into fizzy-sdk requests.
 package mcpserver
 
 import (

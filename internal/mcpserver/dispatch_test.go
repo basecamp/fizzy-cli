@@ -52,7 +52,7 @@ func TestBuildRequest(t *testing.T) {
 			name:   "no params",
 			domain: "boards", action: "list_boards",
 			params:   `{}`,
-			wantPath: "/boards",
+			wantPath: "/boards.json",
 		},
 		{
 			name:   "path param substituted and escaped",
@@ -70,27 +70,27 @@ func TestBuildRequest(t *testing.T) {
 			name:   "query params encoded rails style",
 			domain: "cards", action: "list_cards",
 			params:   `{"board_ids": ["b1", "b2"], "indexed_by": "closed", "page": 2}`,
-			wantPath: "/cards?board_ids%5B%5D=b1&board_ids%5B%5D=b2&indexed_by=closed&page=2",
+			wantPath: "/cards.json?board_ids%5B%5D=b1&board_ids%5B%5D=b2&indexed_by=closed&page=2",
 		},
 		{
-			name:   "body wrapped under body key",
+			name:   "body sent flat, as the SDK sends it",
 			domain: "cards", action: "create_card",
 			params:   `{"board_id": "b1", "title": "Add dark mode", "description": "Please"}`,
-			wantPath: "/boards/b1/cards",
-			wantBody: `{"card": {"title": "Add dark mode", "description": "Please"}}`,
+			wantPath: "/cards.json",
+			wantBody: `{"board_id": "b1", "title": "Add dark mode", "description": "Please"}`,
 		},
 		{
-			name:   "flat body without body key",
+			name:   "body beside a path param",
 			domain: "cards", action: "triage_card",
 			params:   `{"card_number": "42", "column_id": "c9"}`,
-			wantPath: "/cards/42/triage",
+			wantPath: "/cards/42/triage.json",
 			wantBody: `{"column_id": "c9"}`,
 		},
 		{
 			name:   "bodiless write",
 			domain: "cards", action: "close_card",
 			params:   `{"card_number": "42"}`,
-			wantPath: "/cards/42/closure",
+			wantPath: "/cards/42/closure.json",
 		},
 	}
 	for _, tc := range cases {
