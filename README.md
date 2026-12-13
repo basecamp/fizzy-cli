@@ -198,6 +198,8 @@ Configuration priority (highest to lowest):
 
 `FIZZY_ACCOUNT` is accepted as a deprecated alias for `FIZZY_PROFILE`.
 
+A self-hosted Fizzy must include [basecamp/fizzy#2680](https://github.com/basecamp/fizzy/pull/2680) (2026-03-09): an older one can drop fields and still report success, so updating a card's title and description together saves only the title.
+
 A local `.fizzy.yaml` sets the account and the board. Its `api_url` and `token` decide
 where your credentials are sent, so they are ignored, with a warning, until you trust the
 file: read it, then run `fizzy config trust` in that directory. Trust covers those two
